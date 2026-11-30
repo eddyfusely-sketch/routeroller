@@ -34,7 +34,7 @@ Free hosting on GitHub Pages. No coding tools needed, everything happens in the 
 1. Create a free account at <https://github.com/signup>.
 2. Click **+** (top right) → **New repository**. Name it `routeroller`, keep it **Public**, click **Create repository**.
 3. On the new repository page, click **uploading an existing file**. In Finder, open the RouteRoller folder,
-   select everything (⌘A) and drag it onto the page. Wait for the upload, then click **Commit changes**.
+   select everything (⌘A) and drag it onto the page. All files sit at the top level, no folders. Wait for the upload, then click **Commit changes**.
 4. Go to **Settings → Pages**. Under *Branch*, choose `main` and `/ (root)`, then **Save**.
    After a minute or two your app is live at `https://YOUR-USERNAME.github.io/routeroller/`.
 5. In your Strava API settings (<https://www.strava.com/settings/api>), change
@@ -63,7 +63,7 @@ Keys and tokens are stored only in this browser's localStorage and are sent only
 New Strava API apps are limited to your own account (one athlete), which is all you need here.
 
 No Strava connection? Export a GPX from any Strava route or activity (⋯ → Export GPX) and use the **GPX file** tab.
-`samples/test-climb.gpx` is a ready-made test route.
+`test-climb.gpx` is a ready-made test route.
 
 ## Riding
 
@@ -77,13 +77,13 @@ No Strava connection? Export a GPX from any Strava route or activity (⋯ → Ex
 
 | File | Role |
 |---|---|
-| `js/strava.js` | OAuth plus Strava API calls (streams, lists, upload). Strava allows browser calls, so there's no backend. |
-| `js/route.js` | GPX/stream parsing, resampling every 10 m, elevation smoothing, gradient |
-| `js/trainer.js` | Bluetooth FTMS: request control, *Set Indoor Bike Simulation* (gradient, Crr, Cw), live power/cadence; HR strap; simulator |
-| `js/physics.js` | Virtual speed from power, gradient, mass, aero and rolling resistance |
-| `js/recorder.js` | 1 Hz recording → TCX |
-| `js/profile.js` | Gradient-coloured elevation profile |
-| `js/app.js` | UI and ride loop |
+| `strava.js` | OAuth plus Strava API calls (streams, lists, upload). Strava allows browser calls, so there's no backend. |
+| `route.js` | GPX/stream parsing, resampling every 10 m, elevation smoothing, gradient |
+| `trainer.js` | Bluetooth FTMS: request control, *Set Indoor Bike Simulation* (gradient, Crr, Cw), live power/cadence; HR strap; simulator |
+| `physics.js` | Virtual speed from power, gradient, mass, aero and rolling resistance |
+| `recorder.js` | 1 Hz recording → TCX |
+| `profile.js` | Gradient-coloured elevation profile |
+| `app.js` | UI and ride loop |
 
 ## Known limitations
 
