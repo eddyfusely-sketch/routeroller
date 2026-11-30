@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RouteRoller</title>
+  <meta name="theme-color" content="#171b21">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="6" cy="16" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="16" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 16l4-8h5l3 8M10 8l2 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <span>RouteRoller</span>
+      <small>Ride your Strava routes on a smart trainer</small>
+    </div>
+    <button id="toggleSidebar" class="ghost" title="Show / hide setup panel">☰ Setup</button>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar" id="sidebar">
+      <section class="card">
+        <h2><span class="step">1</span> Strava</h2>
+        <div id="stravaBody"></div>
+      </section>
+
+      <section class="card">
+        <h2><span class="step">2</span> Choose what to ride</h2>
+        <div class="tabs" role="tablist">
+          <button role="tab" data-tab="segments" class="active">Starred segments</button>
+          <button role="tab" data-tab="routes">Routes</button>
+          <button role="tab" data-tab="activities">Activities</button>
+          <button role="tab" data-tab="gpx">GPX file</button>
+        </div>
+        <form class="paste" id="linkForm">
+          <input id="linkInput" placeholder="…or paste a Strava segment / route / activity link" autocomplete="off">
+          <button type="submit">Load</button>
+        </form>
+        <div id="pickList" class="list"></div>
+      </section>
+
+      <section class="card">
+        <h2><span class="step">3</span> Devices</h2>
+        <div id="btWarning" class="note warn" hidden></div>
+        <div class="device" id="devTrainer">
+          <span class="dot"></span>
+          <div class="devInfo"><b>Smart trainer</b><small class="devStatus">not connected</small></div>
+          <button data-action="trainer">Connect</button>
+        </div>
+        <div class="device" id="devHr">
+          <span class="dot"></span>
+          <div class="devInfo"><b>Heart rate</b><small class="devStatus">optional</small></div>
+          <button data-action="hr">Connect</button>
+        </div>
+        <div class="device" id="devSim">
+          <span class="dot"></span>
+          <div class="devInfo"><b>Simulator</b><small class="devStatus">test without a trainer</small></div>
+          <button data-action="sim">Use</button>
+        </div>
+        <div id="simControls" class="simControls" hidden>
+          <label>Simulated power <output id="simOut">180 W</output></label>
+          <input type="range" id="simPower" min="0" max="600" step="5" value="180">
+          <small>Tip: ↑ / ↓ keys change power by 10 W during a ride.</small>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span class="step">4</span> Ride settings</h2>
+        <div class="grid2">
+          <label>Rider weight (kg)<input type="number" id="setRider" min="30" max="200" step="0.5"></label>
+          <label>Bike weight (kg)<input type="number" id="setBike" min="5" max="30" step="0.5"></label>
+        </div>
+        <label class="rangeLabel">Trainer difficulty <output id="diffOut"></output>
+          <input type="range" id="setDiff" min="0" max="100" step="5">
+        </label>
+        <small class="hint">Scales the gradient sent to the trainer (like Zwift's setting; 50% is common). Your virtual speed always uses the real gradient.</small>
+        <label class="check"><input type="checkbox" id="setDescents"> Simulate descents (negative gradients)</label>
+      </section>
+    </aside>
+
+    <section class="stage">
+      <div class="routeHead">
+        <div>
+          <h1 id="routeName">No route loaded</h1>
+          <div id="routeMeta" class="meta">Pick a segment, route or activity on the left.</div>
+        </div>
+        <div class="controls">
+          <button id="btnStart" class="primary" disabled>Start ride</button>
+          <button id="btnPause" hidden>Pause</button>
+          <button id="btnFinish" class="ghost" hidden>Finish</button>
+        </div>
+      </div>
+
+      <div class="progress"><div id="progressBar"></div></div>
+
+      <div class="dash">
+        <div class="tile big"><span>Power</span><b id="mPower">–</b><small>W · avg <span id="mAvgPower">–</span></small></div>
+        <div class="tile big gradeTile"><span>Gradient</span><b id="mGrade">–</b><small>trainer <span id="mTrainerGrade">–</span> · next 500 m <span id="mAhead">–</span></small></div>
+        <div class="tile"><span>Speed</span><b id="mSpeed">–</b><small>km/h</small></div>
+        <div class="tile"><span>Cadence</span><b id="mCad">–</b><small>rpm</small></div>
+        <div class="tile"><span>Heart rate</span><b id="mHr">–</b><small>bpm</small></div>
+        <div class="tile"><span>Distance</span><b id="mDist">–</b><small id="mRemain">–</small></div>
+        <div class="tile"><span>Climbed</span><b id="mClimb">–</b><small id="mClimbOf">–</small></div>
+        <div class="tile"><span>Time</span><b id="mTime">0:00</b><small id="mEta">–</small></div>
+      </div>
+
+      <div class="viz">
+        <div class="profileWrap">
+          <canvas id="profile"></canvas>
+          <div id="profileTip" class="tip" hidden></div>
+          <button id="profileMode" class="chip" title="Toggle full route / next 2 km">Full route</button>
+        </div>
+        <div class="mapWrap"><div id="map"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="saveDialog">
+    <form method="dialog" id="saveForm">
+      <h2>Ride complete</h2>
+      <p id="saveSummary" class="meta"></p>
+      <label>Activity name<input id="saveName" required></label>
+      <label>Description<textarea id="saveDesc" rows="2"></textarea></label>
+      <label class="check"><input type="checkbox" id="saveGps" checked> Include the route's GPS track (shows the map on Strava)</label>
+      <label class="check"><input type="checkbox" id="saveHide"> Hide from followers' home feed</label>
+      <p id="saveStatus" class="note" hidden></p>
+      <div class="dialogActions">
+        <button type="button" id="btnDiscard" class="ghost danger">Discard</button>
+        <button type="button" id="btnDownload" class="ghost">Download .tcx</button>
+        <button type="button" id="btnUpload" class="primary">Upload to Strava</button>
+      </div>
+      <button type="button" id="btnCloseSave" class="close" aria-label="Close">×</button>
+    </form>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
