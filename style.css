@@ -143,11 +143,15 @@ body.hideSidebar .sidebar { display: none; }
 .leaflet-container { font: inherit; }
 
 /* ---- ghost ---- */
-.ghostInfo { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; flex-wrap: wrap; }
+.ghostInfo { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: 13px; }
 .ghostInfo[hidden] { display: none; }
-.ghostDot { width: 10px; height: 10px; border-radius: 50%; background: var(--ghost); box-shadow: 0 0 0 3px rgba(179, 136, 255, 0.2); flex: none; }
+.ghostRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 26px; }
+.ghostDot { width: 10px; height: 10px; border-radius: 50%; background: var(--gc, var(--ghost)); flex: none; }
 .ghostToggle { margin: 0 0 0 4px; }
-.ghostTile { border-color: rgba(179, 136, 255, 0.45); }
+.ghostRow input.komTime { width: 80px; padding: 3px 8px; }
+.ghostRow button { padding: 3px 10px; font-size: 12.5px; }
+.ghostTiles { display: contents; }
+.ghostTile { border-color: var(--gc, var(--ghost)); }
 .ghostTile b.ahead { color: var(--good); }
 .ghostTile b.behind { color: var(--bad); }
 .result { font-weight: 650; }

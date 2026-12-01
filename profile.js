@@ -8,7 +8,7 @@ export class ElevationProfile {
     this.ctx = canvas.getContext('2d');
     this.route = null;
     this.pos = 0;
-    this.ghostPos = null; // distance of the ghost rider, or null
+    this.ghosts = []; // [{ d, color }] ghost riders to draw
     this.mode = 'full'; // 'full' | 'ahead'
     this.hoverX = null;
     new ResizeObserver(() => this.draw()).observe(canvas);
@@ -16,8 +16,8 @@ export class ElevationProfile {
     canvas.addEventListener('mouseleave', () => { this.hoverX = null; this.tip.hidden = true; this.draw(); });
   }
 
-  setRoute(route) { this.route = route; this.pos = 0; this.ghostPos = null; this.draw(); }
-  setGhost(d) { this.ghostPos = d; }
+  setRoute(route) { this.route = route; this.pos = 0; this.ghosts = []; this.draw(); }
+  setGhosts(list) { this.ghosts = list; }
   setPosition(d) { this.pos = d; this.draw(); }
   toggleMode() { this.mode = this.mode === 'full' ? 'ahead' : 'full'; this.draw(); return this.mode; }
 
@@ -111,12 +111,15 @@ export class ElevationProfile {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // ghost marker
-    if (this.ghostPos != null && this.ghostPos >= d0 && this.ghostPos <= d1) {
-      const s = sampleAt(r, this.ghostPos);
-      ctx.fillStyle = 'rgba(179, 136, 255, 0.9)';
-      ctx.beginPath(); ctx.arc(X(this.ghostPos), Y(s.ele), 6, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5; ctx.stroke();
+    // ghost markers
+    for (const g of this.ghosts) {
+      if (g.d < d0 || g.d > d1) continue;
+      const s = sampleAt(r, g.d);
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = g.color;
+      ctx.beginPath(); ctx.arc(X(g.d), Y(s.ele), 6, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5; ctx.stroke();
     }
 
     // rider marker

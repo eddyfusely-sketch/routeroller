@@ -89,11 +89,7 @@
         <div>
           <h1 id="routeName">No route loaded</h1>
           <div id="routeMeta" class="meta">Pick a segment, route or activity on the left.</div>
-          <div id="ghostInfo" class="ghostInfo" hidden>
-            <span class="ghostDot"></span>
-            <span id="ghostText"></span>
-            <label class="check ghostToggle"><input type="checkbox" id="ghostOn"> Race the ghost</label>
-          </div>
+          <div id="ghostInfo" class="ghostInfo" hidden></div>
         </div>
         <div class="controls">
           <button id="btnStart" class="primary" disabled>Start ride</button>
@@ -107,7 +103,7 @@
       <div class="dash">
         <div class="tile big"><span>Power</span><b id="mPower">–</b><small>W · avg <span id="mAvgPower">–</span></small></div>
         <div class="tile big gradeTile"><span>Gradient</span><b id="mGrade">–</b><small>trainer <span id="mTrainerGrade">–</span> · next 500 m <span id="mAhead">–</span></small></div>
-        <div class="tile ghostTile" id="ghostTile" hidden><span>vs. ghost</span><b id="mGap">–</b><small id="mGapSub">–</small></div>
+        <div id="ghostTiles" class="ghostTiles"></div>
         <div class="tile"><span>Speed</span><b id="mSpeed">–</b><small>km/h</small></div>
         <div class="tile"><span>Cadence</span><b id="mCad">–</b><small>rpm</small></div>
         <div class="tile"><span>Heart rate</span><b id="mHr">–</b><small>bpm</small></div>

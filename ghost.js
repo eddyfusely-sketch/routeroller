@@ -1,6 +1,64 @@
 // Ghost rider: replays a previous effort (your segment PR, or the original
 // activity) as time-vs-distance, so you can race it on the trainer.
 import { strava } from './strava.js';
+import { sampleAt } from './route.js';
+import { RiderPhysics } from './physics.js';
+
+/** "3:39", "1:02:03", "39s" or a number of seconds → seconds (or null). */
+export function parseDuration(s) {
+  if (s == null || s === '') return null;
+  if (typeof s === 'number') return s > 0 ? s : null;
+  const str = String(s).trim();
+  const sec = str.match(/^(\d+(?:\.\d+)?)\s*s$/i);
+  if (sec) return +sec[1];
+  const parts = str.split(':').map((p) => Number(p.trim()));
+  if (!parts.length || parts.length > 3 || parts.some((p) => !Number.isFinite(p) || p < 0)) return null;
+  const total = parts.reduce((a, b) => a * 60 + b, 0);
+  return total > 0 ? total : null;
+}
+
+/**
+ * Terrain-aware ghost for a known finish time (e.g. the KOM): finds the steady
+ * power that rides this route in `seconds` at `totalMass`, and replays that ride.
+ * So the ghost slows on steep ramps and speeds up on flatter parts.
+ */
+export function paceGhost(route, seconds, totalMass, info = {}) {
+  const dt = 0.5;
+  const simulate = (watts) => {
+    const ph = new RiderPhysics({ totalMass });
+    const t = [0], d = [0];
+    let dist = 0, time = 0;
+    const limit = seconds * 4 + 600;
+    while (dist < route.total && time < limit) {
+      const v = ph.step(watts, sampleAt(route, dist).grade, dt);
+      dist = Math.min(route.total, dist + v * dt);
+      time += dt;
+      t.push(time); d.push(dist);
+    }
+    return { t, d, finished: dist >= route.total, T: time };
+  };
+  let lo = 10, hi = 2500, best = null, bestW = null;
+  for (let i = 0; i < 40; i++) {
+    const w = (lo + hi) / 2;
+    const r = simulate(w);
+    const T = r.finished ? r.T : Infinity;
+    if (r.finished) { best = r; bestW = w; }
+    if (Math.abs(T - seconds) < 0.25) break;
+    if (T > seconds) lo = w; else hi = w;
+  }
+  if (!best) return evenGhost(seconds, route.total, info);
+  const k = seconds / best.T; // stretch so it finishes exactly on time
+  const plausible = bestW > 11 && bestW < 2490;
+  return {
+    ...info,
+    t: best.t.map((x) => x * k),
+    d: best.d,
+    total: seconds,
+    routeTotal: route.total,
+    even: false,
+    watts: plausible ? Math.round(bestW) : null,
+  };
+}
 
 /**
  * Build a ghost from time + distance streams between two indices.

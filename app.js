@@ -4,7 +4,7 @@ import { SmartTrainer, HeartRateMonitor, SimulatedTrainer, bluetoothAvailable } 
 import { RiderPhysics } from './physics.js';
 import { Recorder } from './recorder.js';
 import { ElevationProfile } from './profile.js';
-import { makeGhost, ghostDistAt, ghostTimeAt, loadSegmentPRGhost } from './ghost.js';
+import { makeGhost, ghostDistAt, ghostTimeAt, loadSegmentPRGhost, paceGhost, parseDuration } from './ghost.js';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
@@ -30,7 +30,9 @@ function toast(msg, isError = false) {
 
 // ---------- state ----------
 const SETTINGS_KEY = 'rr.settings';
-const settings = Object.assign({ riderKg: 75, bikeKg: 9, difficulty: 50, descents: true, tab: 'segments', ghost: true }, readJSON(SETTINGS_KEY));
+const settings = Object.assign({ riderKg: 75, bikeKg: 9, difficulty: 50, descents: true, tab: 'segments' }, readJSON(SETTINGS_KEY));
+if (!settings.ghostOn) settings.ghostOn = { pr: settings.ghost !== false, ride: settings.ghost !== false, kom: true };
+const KOM_KEY = 'rr.komTimes'; // KOM times you typed in, per segment id
 const signedClock = (s) => `${s < 0 ? '−' : '+'}${clock(Math.abs(s))}`;
 const fmtDate = (d) => { const x = new Date(d); return Number.isNaN(x.getTime()) ? '' : x.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
 const saveSettings = () => writeJSON(SETTINGS_KEY, settings);
@@ -43,11 +45,17 @@ const state = {
   sim: new SimulatedTrainer(),
   ride: null,
   wakeLock: null,
-  ghost: null,         // ghost rider data for the current route
-  ghostStatus: 'none', // 'none' | 'loading' | 'ready' | 'missing'
+  // Ghost riders for the current route: [{ id: 'pr'|'kom'|'ride', status: 'loading'|'ready'|'missing', ghost }]
+  slots: [],
 };
 
-const ghostActive = () => !!(state.ghost && settings.ghost);
+const GHOST_STYLE = {
+  pr: { color: '#b388ff', name: 'your PR', tile: 'vs. your PR' },
+  ride: { color: '#b388ff', name: 'the ghost', tile: 'vs. ghost' },
+  kom: { color: '#ffc83d', name: 'the KOM', tile: 'vs. KOM' },
+};
+const slot = (id) => state.slots.find((s) => s.id === id);
+const activeGhosts = () => state.slots.filter((s) => s.status === 'ready' && s.ghost && settings.ghostOn[s.id] !== false);
 
 const source = () => (state.sim.connected ? state.sim : state.trainer.connected ? state.trainer : null);
 
@@ -59,19 +67,26 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
 }).addTo(map);
 let routeLayer = null;
 const riderMarker = L.circleMarker([0, 0], { radius: 8, color: '#fff', weight: 2, fillColor: '#ff7a1a', fillOpacity: 1 });
-const ghostMarker = L.circleMarker([0, 0], { radius: 7, color: '#fff', weight: 1.5, fillColor: '#b388ff', fillOpacity: 0.9 }).bindTooltip('Ghost');
+const ghostMarkers = {};
 
-function placeGhost(d) {
-  if (!state.route || !ghostActive()) {
-    ghostMarker.remove();
-    profile.setGhost(null);
-    return;
+const ghostProfileList = (elapsed) => activeGhosts().map((s) => ({ d: ghostDistAt(s.ghost, elapsed), color: GHOST_STYLE[s.id].color }));
+
+/** Move every ghost (map + profile) to where it is after `elapsed` seconds. */
+function placeGhosts(elapsed) {
+  const active = new Set(activeGhosts().map((s) => s.id));
+  for (const id of Object.keys(ghostMarkers)) if (!active.has(id)) ghostMarkers[id].remove();
+  if (state.route) {
+    for (const s of activeGhosts()) {
+      const st = GHOST_STYLE[s.id];
+      const m = ghostMarkers[s.id] ||= L.circleMarker([0, 0], { radius: 7, color: '#fff', weight: 1.5, fillColor: st.color, fillOpacity: 0.92 })
+        .bindTooltip(st.name.replace(/^./, (c) => c.toUpperCase()));
+      const p = sampleAt(state.route, ghostDistAt(s.ghost, elapsed));
+      m.setLatLng([p.lat, p.lon]);
+      if (routeLayer && !routeLayer.hasLayer(m)) m.addTo(routeLayer);
+    }
+    if (routeLayer?.hasLayer(riderMarker)) riderMarker.bringToFront();
   }
-  const s = sampleAt(state.route, d);
-  ghostMarker.setLatLng([s.lat, s.lon]);
-  if (routeLayer && !routeLayer.hasLayer(ghostMarker)) ghostMarker.addTo(routeLayer);
-  riderMarker.bringToFront();
-  profile.setGhost(d);
+  profile.setGhosts(ghostProfileList(elapsed));
 }
 
 function drawRouteOnMap(route) {
@@ -233,7 +248,14 @@ async function loadFromStrava(key) {
       route.timeTrack = { time: streams.time, distance: streams.distance, date: info.start_date_local || info.start_date, label: 'Your original ride' };
     }
     loadRoute(route, true);
-    if (kind === 'segment') loadGhostFor(route, () => loadSegmentPRGhost(info, route.total));
+    if (kind === 'segment') {
+      state.slots = [{ id: 'pr', status: 'loading' }, { id: 'kom', status: 'missing', segId: String(id) }];
+      const typed = readJSON(KOM_KEY)[String(id)];
+      setKom(typed || parseDuration(info.xoms?.kom ?? info.xoms?.overall));
+      renderGhostInfo();
+      placeGhosts(0);
+      loadPRGhost(route, () => loadSegmentPRGhost(info, route.total));
+    }
   } catch (e) {
     toast(e.message, true);
   }
@@ -270,12 +292,11 @@ function loadRoute(route, alreadyConfirmed = false) {
   profile.setRoute(route);
 
   // Ghost from a recorded ride (Strava activity or timestamped GPX)
-  state.ghost = null;
-  state.ghostStatus = 'none';
+  state.slots = [];
   const tt = route.timeTrack;
   if (tt) {
-    state.ghost = makeGhost(tt.time, tt.distance, 0, tt.time.length - 1, route.total, { label: tt.label || 'Your recorded ride', date: tt.date });
-    if (state.ghost) state.ghostStatus = 'ready';
+    const ghost = makeGhost(tt.time, tt.distance, 0, tt.time.length - 1, route.total, { label: tt.label || 'Your recorded ride', date: tt.date });
+    if (ghost) state.slots.push({ id: 'ride', status: 'ready', ghost });
   }
   renderGhostInfo();
 
@@ -284,43 +305,99 @@ function loadRoute(route, alreadyConfirmed = false) {
   renderPicker();
 }
 
-// ---------- ghost ----------
-async function loadGhostFor(route, loader) {
-  state.ghostStatus = 'loading';
-  renderGhostInfo();
+// ---------- ghosts ----------
+function refreshGhosts() {
+  placeGhosts(state.ride ? state.ride.elapsed : 0);
+  if (state.ride) renderDash(readInputs(), sampleAt(state.route, state.ride.dist));
+}
+
+async function loadPRGhost(route, loader) {
   let ghost = null;
   try { ghost = await loader(); } catch { /* treated as missing */ }
   if (state.route !== route) return; // user picked something else meanwhile
-  state.ghost = ghost;
-  state.ghostStatus = ghost ? 'ready' : 'missing';
+  const s = slot('pr');
+  if (!s) return;
+  s.ghost = ghost;
+  s.status = ghost ? 'ready' : 'missing';
   renderGhostInfo();
-  placeGhost(state.ride ? ghostDistAt(ghost || { total: 0, routeTotal: 0 }, state.ride.elapsed) : 0);
-  if (state.ride) renderDash(readInputs(), sampleAt(route, state.ride.dist));
+  refreshGhosts();
+}
+
+/** KOM ghost: Strava only gives the KOM time, so pacing is simulated (steady power at your weight). */
+function setKom(seconds) {
+  const s = slot('kom');
+  if (!s) return;
+  s.seconds = seconds || null;
+  s.ghost = seconds ? paceGhost(state.route, seconds, settings.riderKg + settings.bikeKg, { label: 'KOM' }) : null;
+  s.status = s.ghost ? 'ready' : 'missing';
+}
+
+function saveTypedKom(seconds) {
+  const s = slot('kom');
+  const all = readJSON(KOM_KEY);
+  all[s.segId] = seconds;
+  writeJSON(KOM_KEY, all);
+  setKom(seconds);
+  renderGhostInfo();
+  refreshGhosts();
 }
 
 function renderGhostInfo() {
-  const s = state.ghostStatus;
-  const text = $('#ghostText');
-  $('#ghostInfo').hidden = s === 'none';
-  $('#ghostOn').closest('label').hidden = s !== 'ready';
-  $('#ghostOn').checked = settings.ghost;
-  if (s === 'loading') text.textContent = 'Looking for your PR on this segment…';
-  else if (s === 'missing') text.textContent = 'No PR of yours on this segment yet — this ride will set one!';
-  else if (s === 'ready') {
-    const g = state.ghost;
+  const box = $('#ghostInfo');
+  box.hidden = !state.slots.length;
+  const row = (html) => `<div class="ghostRow">${html}</div>`;
+  const pr = slot('pr');
+  box.innerHTML = state.slots.map((s) => {
+    const st = GHOST_STYLE[s.id];
+    const dot = `<span class="ghostDot" style="--gc:${st.color}"></span>`;
+    const toggle = `<label class="check ghostToggle"><input type="checkbox" data-ghost="${s.id}"${settings.ghostOn[s.id] !== false ? ' checked' : ''}> Race</label>`;
+    if (s.status === 'loading') return row(`${dot}Looking for your PR on this segment…`);
+    if (s.id === 'pr' && s.status === 'missing') return row(`${dot}No PR of yours on this segment yet — this ride will set one!`);
+    if (s.id === 'kom' && s.status === 'missing') {
+      return row(`${dot}<b>KOM</b> · Strava didn't send the time. Type it from the segment page:
+        <input class="komTime" data-komin placeholder="m:ss" inputmode="numeric"> <button type="button" data-komset>Set</button>`);
+    }
+    const g = s.ghost;
+    if (s.id === 'kom') {
+      const w = g.watts ? ` · ≈ ${g.watts} W (${(g.watts / settings.riderKg).toFixed(1)} W/kg) at your weight` : '';
+      const you = pr?.ghost && Math.abs(pr.ghost.total - g.total) <= 1 ? ' · 👑 that’s you!' : '';
+      return row(`${dot}<b>KOM</b> · ${clock(g.total)}${w}${you}${toggle}<button type="button" class="linkish" data-komedit>edit time</button>`);
+    }
     const date = g.date ? ` · ${esc(fmtDate(g.date))}` : '';
     const even = g.even ? ' · <small>even pace (detailed timing unavailable)</small>' : '';
-    text.innerHTML = `<b>Ghost: ${esc(g.label)}</b> · ${clock(g.total)}${date}${even}`;
-  }
-  $('#ghostTile').hidden = !ghostActive();
+    return row(`${dot}<b>${esc(g.label)}</b> · ${clock(g.total)}${date}${even}${toggle}`);
+  }).join('');
+
+  $('#ghostTiles').innerHTML = activeGhosts().map((s) => `
+    <div class="tile ghostTile" data-gtile="${s.id}" style="--gc:${GHOST_STYLE[s.id].color}">
+      <span>${GHOST_STYLE[s.id].tile}</span><b>–</b><small>–</small>
+    </div>`).join('');
+  renderGhostTiles();
 }
 
-$('#ghostOn').addEventListener('change', (e) => {
-  settings.ghost = e.target.checked;
+$('#ghostInfo').addEventListener('change', (e) => {
+  const id = e.target.dataset.ghost;
+  if (!id) return;
+  settings.ghostOn[id] = e.target.checked;
   saveSettings();
   renderGhostInfo();
-  placeGhost(state.ride && state.ghost ? ghostDistAt(state.ghost, state.ride.elapsed) : 0);
-  if (state.ride) renderDash(readInputs(), sampleAt(state.route, state.ride.dist));
+  refreshGhosts();
+});
+$('#ghostInfo').addEventListener('click', (e) => {
+  if (e.target.matches('[data-komset]')) {
+    const sec = parseDuration($('#ghostInfo [data-komin]').value);
+    if (!sec) { toast('Type the KOM time like 3:39 (or 1:02:03).', true); return; }
+    saveTypedKom(sec);
+  } else if (e.target.matches('[data-komedit]')) {
+    const v = prompt('KOM time from the Strava segment page (m:ss):', clock(slot('kom').seconds));
+    if (v == null) return;
+    const sec = parseDuration(v);
+    if (!sec) { toast('Type the KOM time like 3:39 (or 1:02:03).', true); return; }
+    saveTypedKom(sec);
+  }
+});
+$('#ghostInfo').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('[data-komin]')) { e.preventDefault(); $('#ghostInfo [data-komset]').click(); }
 });
 
 // ---------- devices ----------
@@ -393,8 +470,19 @@ function bindSettings() {
   const rider = $('#setRider'), bike = $('#setBike'), diff = $('#setDiff'), desc = $('#setDescents');
   rider.value = settings.riderKg; bike.value = settings.bikeKg; diff.value = settings.difficulty; desc.checked = settings.descents;
   $('#diffOut').textContent = `${settings.difficulty}%`;
-  rider.addEventListener('change', () => { settings.riderKg = +rider.value || 75; saveSettings(); if (state.ride) state.ride.physics.totalMass = settings.riderKg + settings.bikeKg; });
-  bike.addEventListener('change', () => { settings.bikeKg = +bike.value || 9; saveSettings(); if (state.ride) state.ride.physics.totalMass = settings.riderKg + settings.bikeKg; });
+  const massChanged = () => {
+    saveSettings();
+    if (state.ride) state.ride.physics.totalMass = settings.riderKg + settings.bikeKg;
+    // KOM pacing depends on your weight — recompute it while not racing
+    const kom = slot('kom');
+    if (kom?.seconds && state.ride?.status !== 'riding' && state.ride?.status !== 'paused') {
+      setKom(kom.seconds);
+      renderGhostInfo();
+      refreshGhosts();
+    }
+  };
+  rider.addEventListener('change', () => { settings.riderKg = +rider.value || 75; massChanged(); });
+  bike.addEventListener('change', () => { settings.bikeKg = +bike.value || 9; massChanged(); });
   diff.addEventListener('input', () => { settings.difficulty = +diff.value; $('#diffOut').textContent = `${settings.difficulty}%`; saveSettings(); });
   desc.addEventListener('change', () => { settings.descents = desc.checked; saveSettings(); });
 }
@@ -416,7 +504,7 @@ function resetRide() {
     physics: new RiderPhysics({ totalMass: settings.riderKg + settings.bikeKg }),
     recorder: new Recorder(),
   };
-  placeGhost(0);
+  placeGhosts(0);
   profile.setPosition(0);
   updateControls();
   renderDash(readInputs(), sampleAt(state.route, 0));
@@ -481,10 +569,10 @@ function tick() {
       ride.powerCount++;
       ride.recorder.add({ t: wall, lat: here.lat, lon: here.lon, ele: here.ele, dist: ride.dist, power: input.power, cadence: input.cadence, hr: input.hr, speed: v });
       riderMarker.setLatLng([here.lat, here.lon]);
-      if (ghostActive()) placeGhost(ghostDistAt(state.ghost, ride.elapsed));
+      placeGhosts(ride.elapsed);
       if (!map.getBounds().pad(-0.15).contains(riderMarker.getLatLng())) map.panTo(riderMarker.getLatLng());
     }
-    if (ghostActive()) profile.setGhost(ghostDistAt(state.ghost, ride.elapsed));
+    profile.setGhosts(ghostProfileList(ride.elapsed));
     profile.setPosition(ride.dist);
     renderDash(input, here);
     if (ride.dist >= route.total) finishRide(true);
@@ -517,26 +605,30 @@ function renderDash(input, here) {
     const avgV = ride.moving > 5 ? ride.dist / ride.moving : 0;
     $('#mEta').textContent = avgV > 0.5 ? `≈ ${clock((route.total - ride.dist) / avgV)} left` : 'moving time';
     $('#progressBar').style.width = `${(ride.dist / route.total) * 100}%`;
-    renderGhostTile();
+    renderGhostTiles();
   }
 }
 
-function renderGhostTile() {
-  const ride = state.ride, g = state.ghost;
-  if (!ghostActive() || !ride) return;
-  const b = $('#mGap'), sub = $('#mGapSub');
-  if (ride.status === 'ready') {
-    b.textContent = '0:00';
-    b.className = '';
-    sub.textContent = `ghost finishes in ${clock(g.total)}`;
-    return;
+function renderGhostTiles() {
+  const ride = state.ride;
+  if (!ride || !state.route) return;
+  for (const s of activeGhosts()) {
+    const tile = document.querySelector(`[data-gtile="${s.id}"]`);
+    if (!tile) continue;
+    const g = s.ghost, b = tile.querySelector('b'), sub = tile.querySelector('small');
+    if (ride.status === 'ready') {
+      b.textContent = '0:00';
+      b.className = '';
+      sub.textContent = `finishes in ${clock(g.total)}`;
+      continue;
+    }
+    const gap = ride.elapsed - ghostTimeAt(g, ride.dist); // + = you are behind
+    const meters = Math.round(Math.abs(ghostDistAt(g, ride.elapsed) - ride.dist));
+    b.textContent = signedClock(gap);
+    b.className = gap <= 0 ? 'ahead' : 'behind';
+    const ghostDone = ride.elapsed >= g.total && ride.dist < state.route.total;
+    sub.textContent = ghostDone ? `finished · ${meters} m to go` : `${gap <= 0 ? 'ahead' : 'behind'} by ${meters} m`;
   }
-  const gap = ride.elapsed - ghostTimeAt(g, ride.dist); // + = you are behind
-  const meters = Math.round(Math.abs(ghostDistAt(g, ride.elapsed) - ride.dist));
-  b.textContent = signedClock(gap);
-  b.className = gap <= 0 ? 'ahead' : 'behind';
-  const ghostDone = ride.elapsed >= g.total && ride.dist < state.route.total;
-  sub.textContent = ghostDone ? `ghost finished · ${meters} m to go` : `${gap <= 0 ? 'ahead' : 'behind'} by ${meters} m`;
 }
 
 function updateStartButton() {
@@ -613,17 +705,20 @@ function openSaveDialog() {
   const summary = `${km(sum.distance)} in ${clock(sum.seconds)} · avg ${sum.avgPower} W · ${Math.round(r.climbed)} m climbed${r.completed ? '' : ' (finished early)'}`;
   let resultHTML = '';
   let resultText = '';
-  if (ghostActive() && r.completed) {
-    const g = state.ghost;
-    const diff = r.elapsed - g.total; // negative = faster than the ghost
-    const isPR = /PR/.test(g.label);
-    if (diff < 0) {
-      resultHTML = `<span class="result ahead">${isPR ? '🏆 Faster than your PR' : '🏆 You beat the ghost'} by ${clock(-diff)}!</span>`;
-    } else {
-      resultHTML = `<span class="result behind">${clock(diff)} slower than ${isPR ? 'your PR' : 'the ghost'}.</span>`;
+  const raced = r.completed ? activeGhosts() : [];
+  if (raced.length) {
+    const lines = [], parts = [];
+    for (const s of raced) {
+      const g = s.ghost, who = GHOST_STYLE[s.id].name;
+      const diff = r.elapsed - g.total; // negative = faster than the ghost
+      const trophy = s.id === 'kom' ? '👑' : '🏆';
+      lines.push(diff < 0
+        ? `<span class="result ahead">${trophy} Faster than ${who} by ${clock(-diff)}!</span>`
+        : `<span class="result behind">${clock(diff)} slower than ${who}</span>`);
+      parts.push(`${who} ${clock(g.total)} (${diff < 0 ? `${clock(-diff)} faster` : `${clock(diff)} slower`})`);
     }
-    resultHTML += `<br><small>You: ${clock(r.elapsed)} · ${esc(g.label)}: ${clock(g.total)}</small><br>`;
-    resultText = ` Ghost race vs. ${g.label} (${clock(g.total)}): ${clock(r.elapsed)}, ${diff < 0 ? `${clock(-diff)} faster` : `${clock(diff)} slower`}.`;
+    resultHTML = `${lines.join('<br>')}<br><small>Your time: ${clock(r.elapsed)}</small><br>`;
+    resultText = ` Ghost race: ${clock(r.elapsed)} vs. ${parts.join(', ')}.`;
   }
   $('#saveSummary').innerHTML = resultHTML + esc(summary);
   $('#saveName').value = `${route.name} — indoor`;
