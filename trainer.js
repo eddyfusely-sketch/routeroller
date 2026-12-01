@@ -109,13 +109,34 @@ export class SmartTrainer extends BleDevice {
     this.cp.addEventListener('characteristicvaluechanged', (e) => this._onControlResponse(e.target.value));
     await this.cp.startNotifications();
 
-    await this._command([OP.REQUEST_CONTROL], 'request control');
-    try { await this._command([OP.START], 'start'); } catch { /* some trainers don't need it */ }
-
+    // Power/cadence are flowing now, so count as connected even if control fails.
     this.connected = true;
     this._sentGrade = null;
-    this._emit('status', 'connected');
+    this.hasControl = false;
+    try {
+      await this._takeControl();
+      this._emit('status', 'connected');
+    } catch (e) {
+      this._emit('status', 'connected · no resistance control yet');
+      this._warn(`${this.name} is connected, but didn't hand over resistance control (${e.message}). Make sure Zwift and other trainer apps are closed. RouteRoller will keep retrying.`);
+    }
     if (this._wantedGrade != null) this._pump();
+  }
+
+  async _takeControl() {
+    this._lastControlTry = performance.now();
+    await this._command([OP.REQUEST_CONTROL], 'request control');
+    this.hasControl = true;
+    try { await this._command([OP.START], 'start'); } catch { /* some trainers don't need it */ }
+  }
+
+  /** Show a warning, but not the same one more than every 20 s. */
+  _warn(msg) {
+    const now = performance.now();
+    if (msg === this._lastWarn && now - this._lastWarnAt < 20000) return;
+    this._lastWarn = msg;
+    this._lastWarnAt = now;
+    this._emit('warning', msg);
   }
 
   _onControlResponse(dv) {
@@ -156,25 +177,33 @@ export class SmartTrainer extends BleDevice {
   async _pump() {
     if (this._sending || !this.connected || this._wantedGrade == null) return;
     const g = Math.max(-32768, Math.min(32767, Math.round(this._wantedGrade * 100)));
-    if (g === this._sentGrade) return;
-    const wait = 1000 - (performance.now() - this._lastSendAt);
+    if (g === this._sentGrade && this.hasControl) return;
+    const now = performance.now();
+    const wait = Math.max(
+      1000 - (now - this._lastSendAt),
+      this.hasControl ? 0 : 5000 - (now - (this._lastControlTry || 0)), // retry control every 5 s
+    );
     if (wait > 0) {
       clearTimeout(this._pumpTimer);
       this._pumpTimer = setTimeout(() => this._pump(), wait);
       return;
     }
     this._sending = true;
-    this._lastSendAt = performance.now();
+    this._lastSendAt = now;
     try {
+      if (!this.hasControl) {
+        await this._takeControl();
+        this._emit('status', 'connected');
+      }
       await this._command([OP.SIM_PARAMS, 0, 0, g & 0xff, (g >> 8) & 0xff, CRR, CW], 'set grade');
       this._sentGrade = g;
       this._emit('grade', g / 100);
     } catch (e) {
-      this._emit('warning', e.message);
+      if (this.hasControl) this._warn(e.message);
     } finally {
       this._sending = false;
     }
-    this._pump();
+    if (this.connected) this._pump();
   }
 
   get sentGrade() { return this._sentGrade == null ? null : this._sentGrade / 100; }

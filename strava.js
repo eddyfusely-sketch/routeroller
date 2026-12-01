@@ -150,7 +150,14 @@ export const strava = {
     return normalizeStreams(await this.api(`/routes/${id}/streams`));
   },
   async activityStreams(id) {
-    return normalizeStreams(await this.api(`/activities/${id}/streams?keys=latlng,distance,altitude&key_by_type=true`));
+    return normalizeStreams(await this.api(`/activities/${id}/streams?keys=latlng,distance,altitude,time&key_by_type=true`));
+  },
+
+  // ---- ghost rider data ----
+  activityWithEfforts(id) { return this.api(`/activities/${id}?include_all_efforts=true`); },
+  segmentEfforts(segmentId) { return this.api(`/segment_efforts?segment_id=${segmentId}&per_page=200`); },
+  async timeDistanceStreams(activityId) {
+    return normalizeStreams(await this.api(`/activities/${activityId}/streams?keys=time,distance&key_by_type=true`));
   },
 
   // ---- upload ----

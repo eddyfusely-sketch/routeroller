@@ -10,6 +10,7 @@
   --good: #3ecf8e;
   --warn: #ffb02e;
   --bad: #ff5468;
+  --ghost: #b388ff;
   --radius: 12px;
   color-scheme: dark;
 }
@@ -125,7 +126,7 @@ body.hideSidebar .sidebar { display: none; }
 .progress { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; }
 #progressBar { height: 100%; width: 0; background: var(--accent); transition: width 0.25s linear; }
 
-.dash { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.dash { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); grid-auto-flow: dense; gap: 8px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; min-width: 0; }
 .tile span { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.6px; }
 .tile b { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; margin: 2px 0; }
@@ -140,6 +141,18 @@ body.hideSidebar .sidebar { display: none; }
 .tip { position: absolute; top: 6px; background: rgba(10, 12, 15, 0.9); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: 12px; pointer-events: none; white-space: nowrap; }
 .chip { position: absolute; right: 8px; top: 8px; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: rgba(15, 18, 22, 0.8); }
 .leaflet-container { font: inherit; }
+
+/* ---- ghost ---- */
+.ghostInfo { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; flex-wrap: wrap; }
+.ghostInfo[hidden] { display: none; }
+.ghostDot { width: 10px; height: 10px; border-radius: 50%; background: var(--ghost); box-shadow: 0 0 0 3px rgba(179, 136, 255, 0.2); flex: none; }
+.ghostToggle { margin: 0 0 0 4px; }
+.ghostTile { border-color: rgba(179, 136, 255, 0.45); }
+.ghostTile b.ahead { color: var(--good); }
+.ghostTile b.behind { color: var(--bad); }
+.result { font-weight: 650; }
+.result.ahead { color: var(--good); }
+.result.behind { color: var(--bad); }
 
 /* ---- dialog ---- */
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; width: min(460px, calc(100vw - 32px)); }

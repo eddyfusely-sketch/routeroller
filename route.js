@@ -25,7 +25,21 @@ export function parseGPX(text, fallbackName = 'GPX route') {
     ele: parseFloat(n.getElementsByTagName('ele')[0]?.textContent),
   }));
   const name = doc.getElementsByTagName('name')[0]?.textContent?.trim() || fallbackName;
-  return buildRoute(name, pts, { source: 'gpx' });
+  const route = buildRoute(name, pts, { source: 'gpx' });
+
+  // Recorded rides carry timestamps → keep time-vs-distance for a ghost rider.
+  const times = nodes.map((n) => Date.parse(n.getElementsByTagName('time')[0]?.textContent));
+  if (times.every(Number.isFinite) && times[times.length - 1] > times[0]) {
+    const time = [], distance = [];
+    let d = 0;
+    pts.forEach((p, i) => {
+      if (i > 0) d += haversine(pts[i - 1].lat, pts[i - 1].lon, p.lat, p.lon) || 0;
+      time.push((times[i] - times[0]) / 1000);
+      distance.push(d);
+    });
+    route.timeTrack = { time, distance, date: new Date(times[0]).toISOString() };
+  }
+  return route;
 }
 
 export function fromStreams(name, streams, meta = {}) {
