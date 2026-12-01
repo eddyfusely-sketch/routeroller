@@ -161,14 +161,16 @@ export const strava = {
   },
 
   // ---- upload ----
-  async upload(tcx, { name, description }, onStatus = () => {}) {
+  /** Upload a ride file. dataType 'fit' (binary Uint8Array) or 'tcx' (string). */
+  async upload(fileData, { name, description, dataType = 'tcx', trainer = true }, onStatus = () => {}) {
     const fd = new FormData();
-    fd.append('file', new Blob([tcx], { type: 'application/xml' }), 'ride.tcx');
-    fd.append('data_type', 'tcx');
+    const mime = dataType === 'fit' ? 'application/octet-stream' : 'application/xml';
+    fd.append('file', new Blob([fileData], { type: mime }), `ride.${dataType}`);
+    fd.append('data_type', dataType);
     fd.append('name', name);
     fd.append('description', description || '');
-    fd.append('trainer', '1');
-    fd.append('external_id', `routeroller-${Date.now()}.tcx`);
+    if (trainer) fd.append('trainer', '1');
+    fd.append('external_id', `routeroller-${Date.now()}.${dataType}`);
     onStatus('Uploading…');
     let up = await this.api('/uploads', { method: 'POST', body: fd });
     const id = up.id_str || up.id;

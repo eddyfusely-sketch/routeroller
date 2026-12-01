@@ -3,6 +3,7 @@ import { parseGPX, fromStreams, sampleAt, avgGradeBetween, gradeColor } from './
 import { SmartTrainer, HeartRateMonitor, SimulatedTrainer, bluetoothAvailable } from './trainer.js';
 import { RiderPhysics } from './physics.js';
 import { Recorder } from './recorder.js';
+import { buildFIT } from './fit.js';
 import { ElevationProfile } from './profile.js';
 import { makeGhost, ghostDistAt, ghostTimeAt, loadSegmentPRGhost, paceGhost, parseDuration } from './ghost.js';
 
@@ -742,24 +743,39 @@ $('#btnDiscard').addEventListener('click', () => {
   if (confirm('Discard this ride? It will not be saved anywhere.')) { $('#saveDialog').close(); resetRide(); }
 });
 $('#btnDownload').addEventListener('click', () => {
-  const tcx = state.ride.recorder.toTCX({ includeGps: $('#saveGps').checked });
+  const fit = buildFIT(state.ride.recorder.samples, { includeGps: $('#saveGps').checked });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([tcx], { type: 'application/vnd.garmin.tcx+xml' }));
-  a.download = `${$('#saveName').value.replace(/[^\w\- ]+/g, '').replace(/\s+/g, ' ').trim() || 'ride'}.tcx`;
+  a.href = URL.createObjectURL(new Blob([fit], { type: 'application/octet-stream' }));
+  a.download = `${$('#saveName').value.replace(/[^\w\- ]+/g, '').replace(/\s+/g, ' ').trim() || 'ride'}.fit`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 });
 $('#btnUpload').addEventListener('click', async () => {
   const btn = $('#btnUpload');
   btn.disabled = true;
+  const meta = { name: $('#saveName').value, description: $('#saveDesc').value };
+  const withMap = $('#saveGps').checked;
+  const status = (s) => saveStatus(esc(s));
   try {
-    const tcx = state.ride.recorder.toTCX({ includeGps: $('#saveGps').checked });
-    const id = await strava.upload(tcx, { name: $('#saveName').value, description: $('#saveDesc').value }, (s) => saveStatus(esc(s)));
+    let id, mapShown = false;
+    try {
+      // FIT marks the ride as a virtual ride inside the file → Strava shows the map
+      // and never treats it as an outdoor ride. No "indoor" flag, which would hide the map.
+      const fit = buildFIT(state.ride.recorder.samples, { includeGps: withMap });
+      id = await strava.upload(fit, { ...meta, dataType: 'fit', trainer: !withMap }, status);
+      mapShown = withMap;
+    } catch (fitErr) {
+      if (/rate limit|refused access|duplicate/i.test(fitErr.message)) throw fitErr;
+      // Backup: the previous method (TCX, marked indoor → saved, but without map)
+      status('Trying the backup upload format (without map)…');
+      const tcx = state.ride.recorder.toTCX({ includeGps: withMap });
+      id = await strava.upload(tcx, { ...meta, dataType: 'tcx', trainer: true }, status);
+    }
     saveStatus('Marking as virtual ride…');
     try {
-      await strava.updateActivity(id, { sport_type: 'VirtualRide', trainer: true, hide_from_home: $('#saveHide').checked });
+      await strava.updateActivity(id, { sport_type: 'VirtualRide', hide_from_home: $('#saveHide').checked, ...(mapShown ? {} : { trainer: true }) });
     } catch { /* upload still succeeded */ }
-    saveStatus(`Uploaded! <a href="https://www.strava.com/activities/${encodeURIComponent(id)}" target="_blank" rel="noopener">Open on Strava ↗</a>`, 'ok');
+    saveStatus(`Uploaded${mapShown ? ' with map' : ''}! <a href="https://www.strava.com/activities/${encodeURIComponent(id)}" target="_blank" rel="noopener">Open on Strava ↗</a>`, 'ok');
   } catch (e) {
     saveStatus(esc(e.message), 'err');
     btn.disabled = false;

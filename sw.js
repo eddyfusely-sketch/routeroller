@@ -1,9 +1,9 @@
 // Offline support: app files are served network-first (so updates show up
 // immediately) with a cached copy as fallback. Strava and map tiles are never cached.
-const CACHE = 'routeroller-v4';
+const CACHE = 'routeroller-v5';
 const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'style.css',
-  'app.js', 'strava.js', 'route.js', 'trainer.js', 'physics.js', 'recorder.js', 'profile.js', 'ghost.js',
+  'app.js', 'strava.js', 'route.js', 'trainer.js', 'physics.js', 'recorder.js', 'profile.js', 'ghost.js', 'fit.js',
   'icon-192.png', 'icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js',
