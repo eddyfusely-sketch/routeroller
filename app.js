@@ -124,7 +124,8 @@ function renderStrava() {
     body.innerHTML = `
       <p class="hint" style="margin-top:0">One-time setup: create a free Strava API app at
       <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a>.
-      Set <b>Authorization Callback Domain</b> to <code>${esc(location.hostname)}</code>, then paste its keys here.</p>
+      Set <b>Authorization Callback Domain</b> to <code>${esc(location.hostname)}</code>, then paste its keys here.
+      <a href="help.html#strava" target="_blank" rel="noopener">Step-by-step guide</a></p>
       <form id="credForm">
         <label>Client ID<input id="cid" inputmode="numeric" required></label>
         <label>Client Secret<input id="csec" type="password" required></label>

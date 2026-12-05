@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RouteRoller · Getting started</title>
+  <meta name="description" content="Ride your Strava segments and routes on your smart trainer, race your PR and the KOM. Setup takes about 5 minutes.">
+  <meta name="theme-color" content="#171b21">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <style>
+    :root {
+      --bg: #0f1216; --panel: #171b21; --panel-2: #1e232b; --line: #2a3039;
+      --text: #e9edf2; --muted: #8b95a3; --accent: #ff7a1a; --accent-ink: #1a0d02;
+      --good: #3ecf8e; --warn: #ffb02e; --ghost: #b388ff; --kom: #ffc83d;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    a { color: var(--accent); }
+    code, .val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; word-break: break-all; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 0 16px 64px; }
+
+    header.hero { border-bottom: 1px solid var(--line); background: var(--panel); }
+    .hero .wrap { padding-top: 40px; padding-bottom: 36px; display: flex; gap: 20px; align-items: center; }
+    .hero img { width: 76px; height: 76px; border-radius: 18px; flex: none; }
+    .hero h1 { margin: 0; font-size: 30px; line-height: 1.15; }
+    .hero p { margin: 6px 0 0; color: var(--muted); }
+    .cta { display: inline-block; margin-top: 16px; background: var(--accent); color: var(--accent-ink); font-weight: 700; text-decoration: none; padding: 11px 20px; border-radius: 10px; }
+    .cta:hover { background: #ff8c3a; }
+
+    h2 { font-size: 22px; margin: 44px 0 12px; display: flex; align-items: center; gap: 10px; }
+    h2 .n { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 16px; flex: none; }
+    h3 { font-size: 17px; margin: 22px 0 6px; }
+    p, li { color: #d3d9e1; }
+    ol, ul { padding-left: 22px; }
+    li { margin: 6px 0; }
+    .muted { color: var(--muted); font-size: 14px; }
+
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 24px; }
+    .feature { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+    .feature b { display: block; margin-bottom: 2px; }
+    .feature span { color: var(--muted); font-size: 14px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+
+    .need { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 18px; }
+    .need li { margin: 10px 0; }
+
+    table { width: 100%; border-collapse: collapse; margin: 12px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    th, td { text-align: left; padding: 10px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+    tr:first-child th, tr:first-child td { border-top: none; }
+    th { width: 38%; font-weight: 600; color: var(--text); }
+    td { color: #d3d9e1; }
+
+    .note { border-left: 3px solid var(--warn); background: var(--panel); padding: 10px 14px; border-radius: 0 10px 10px 0; margin: 14px 0; }
+    .note.tip { border-color: var(--good); }
+
+    details { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px; margin: 8px 0; }
+    summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+    details[open] summary { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+    details p, details ul { margin: 10px 0; }
+
+    footer { border-top: 1px solid var(--line); margin-top: 56px; padding-top: 18px; color: var(--muted); font-size: 13.5px; }
+
+    @media (max-width: 560px) {
+      .hero .wrap { flex-direction: column; align-items: flex-start; padding-top: 28px; }
+      .hero h1 { font-size: 26px; }
+      th { width: auto; }
+      table, tbody, tr, th, td { display: block; }
+      th { padding-bottom: 0; }
+      td { border-top: none; padding-top: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <img src="icon-512.png" alt="">
+      <div>
+        <h1>RouteRoller</h1>
+        <p>Ride your Strava segments and routes on your smart trainer, and race your own PR and the KOM.</p>
+        <a class="cta" href="./">Open RouteRoller →</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="features">
+      <div class="feature"><b>Real Strava terrain</b><span>Your trainer follows the actual gradient of any segment, route or past ride.</span></div>
+      <div class="feature"><b><span class="dot" style="background:var(--ghost)"></span>PR ghost</b><span>Race yourself, second by second, exactly as you rode your best effort.</span></div>
+      <div class="feature"><b><span class="dot" style="background:var(--kom)"></span>KOM ghost</b><span>See the watts it takes, and chase the KOM time up the climb.</span></div>
+      <div class="feature"><b>One-tap upload</b><span>Saved to Strava as a Virtual Ride, with the map.</span></div>
+    </div>
+
+    <h2>What you need</h2>
+    <ul class="need">
+      <li><b>A smart trainer with Bluetooth "FTMS".</b> Most trainers from about 2020 on support it: Wahoo KICKR / KICKR CORE, Tacx Neo / Flux, Elite, Saris, Zwift Hub, JetBlack, Van Rysel and more.</li>
+      <li><b>A Mac or Windows PC with Google Chrome</b> (or Microsoft Edge), <b>or an iPad with the free Bluefy browser.</b> Safari can't talk to Bluetooth trainers.</li>
+      <li><b>A Strava account.</b> A free account is fine.</li>
+    </ul>
+    <p class="muted">No install and no cost. RouteRoller runs in your browser.</p>
+
+    <h2><span class="n">1</span>Open RouteRoller</h2>
+    <p>Open <a href="./"><span class="val">https://eddyfusely-sketch.github.io/routeroller/</span></a></p>
+    <ul>
+      <li><b>Mac / PC:</b> use Chrome. Optional: click <b>⋮ → Cast, save, and share → Install page as app…</b> to get a RouteRoller icon in your Dock or Start menu.</li>
+      <li><b>iPad:</b> install <b>Bluefy – Web BLE Browser</b> from the App Store, open the link above in Bluefy, and bookmark it.</li>
+    </ul>
+
+    <h2 id="strava"><span class="n">2</span>Create your own Strava key (one time, ~5 min)</h2>
+    <p>Strava lets every rider connect apps like this through their own free "API application". You only do this once.</p>
+    <ol>
+      <li>While signed in to Strava, open <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a>.</li>
+      <li>Fill in the form exactly like this:</li>
+    </ol>
+    <table>
+      <tr><th>Application Name</th><td><span class="val">RouteRoller</span></td></tr>
+      <tr><th>Category</th><td>Training</td></tr>
+      <tr><th>Club</th><td>leave empty</td></tr>
+      <tr><th>Website</th><td><span class="val">https://eddyfusely-sketch.github.io/routeroller/</span></td></tr>
+      <tr><th>Application Description</th><td>Ride my Strava routes on my smart trainer</td></tr>
+      <tr><th>Authorization Callback Domain</th><td><span class="val">eddyfusely-sketch.github.io</span><br><span class="muted">Just this. No https://, no slash, no /routeroller.</span></td></tr>
+    </table>
+    <ol start="3">
+      <li>Tick the box to accept Strava's API terms and click <b>Create</b>.</li>
+      <li>If Strava asks for an app icon, use this one: <a href="icon-512.png" download="routeroller-icon.png">download icon</a>.</li>
+      <li>You now see a <b>Client ID</b> (a number) and a <b>Client Secret</b> (click <i>show</i>). Keep this page open for the next step.</li>
+    </ol>
+    <div class="note">Use <b>your own</b> Client ID and Secret, not a friend's. Strava allows one rider per key until an app is officially reviewed.</div>
+
+    <h2><span class="n">3</span>Connect Strava</h2>
+    <ol>
+      <li>In RouteRoller, panel <b>1 · Strava</b>: paste your <b>Client ID</b> and <b>Client Secret</b>, then click <b>Save</b>.</li>
+      <li>Click the orange <b>Connect with Strava</b> button.</li>
+      <li>On Strava's page, <b>leave every checkbox ticked</b> (reading your routes and uploading rides both need them) and click <b>Authorize</b>.</li>
+      <li>Back in RouteRoller it says <b>Connected as [your name]</b>. Done.</li>
+    </ol>
+    <div class="note tip">Your keys and rides are stored only in your own browser. They're sent only to Strava, never to the person who made the app. On a second device (e.g. iPad), enter your Client ID and Secret once more.</div>
+
+    <h2><span class="n">4</span>Connect your trainer</h2>
+    <ol>
+      <li><b>Close Zwift completely</b>, including Zwift Companion on your phone. A trainer only accepts one controlling app at a time.</li>
+      <li>Wake the trainer by turning the pedals.</li>
+      <li>In panel <b>3 · Devices</b>, click <b>Connect</b> next to <i>Smart trainer</i>, pick your trainer from the list and click <b>Pair</b>.</li>
+      <li>Optional: connect a heart-rate strap the same way.</li>
+    </ol>
+    <p class="muted">No trainer at hand? Click <b>Use</b> next to <i>Simulator</i> to try everything with the ↑ / ↓ keys as your "legs".</p>
+
+    <h2><span class="n">5</span>Ride</h2>
+    <ol>
+      <li>Panel <b>2</b>: pick a <b>Starred segment</b>, one of your <b>Routes</b> or a past <b>Activity</b>, or paste any Strava segment link.</li>
+      <li>Panel <b>4</b>: enter your weight. <b>Trainer difficulty</b> scales how steep climbs feel; 50% is a good start, 100% is the real gradient.</li>
+      <li>On segments you'll see your ghosts: <span class="dot" style="background:var(--ghost)"></span><b>Your PR</b> and <span class="dot" style="background:var(--kom)"></span><b>KOM</b> (with the watts needed at your weight). Untick <i>Race</i> to hide one.</li>
+      <li>Press <b>Start ride</b>. <b>Space</b> pauses.</li>
+      <li>At the end, click <b>Upload to Strava</b>. Your ride appears as a <b>Virtual Ride</b> with the map. Indoor rides don't count on outdoor leaderboards.</li>
+    </ol>
+
+    <h2>Troubleshooting</h2>
+    <details>
+      <summary>My trainer doesn't show up in the list</summary>
+      <ul>
+        <li>Make sure Zwift / Zwift Companion / other trainer apps are closed, then turn the pedals.</li>
+        <li><b>Mac:</b> System Settings → Privacy &amp; Security → <b>Bluetooth</b> → switch on <b>Google Chrome</b>, then quit Chrome (⌘Q) and reopen it.</li>
+        <li><b>Windows:</b> make sure Bluetooth is on in Settings.</li>
+        <li><b>iPad:</b> you must use the <b>Bluefy</b> browser, not Safari or Chrome.</li>
+        <li>Very old trainers without FTMS support (older Wahoo/Tacx firmware) may not work. A firmware update in the manufacturer's app often adds it.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>Strava says "invalid redirect_uri" or "Bad Request"</summary>
+      <p>The <b>Authorization Callback Domain</b> in your Strava API settings must be exactly <span class="val">eddyfusely-sketch.github.io</span>. Fix it at <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a> and try again.</p>
+    </details>
+    <details>
+      <summary>"Connect with Strava" worked, but I can't upload rides</summary>
+      <p>You probably unticked a permission. Click <b>Disconnect</b> in panel 1, then <b>Connect with Strava</b> again and leave every box ticked.</p>
+    </details>
+    <details>
+      <summary>The resistance doesn't change on climbs</summary>
+      <ul>
+        <li>Check the <b>trainer</b> value under <i>Gradient</i>. It should change as the road goes up.</li>
+        <li>If the trainer line says <i>"no resistance control yet"</i>, another app is still holding the trainer. Close it; RouteRoller keeps retrying.</li>
+        <li>Raise <b>Trainer difficulty</b> if climbs feel too easy.</li>
+      </ul>
+    </details>
+    <details>
+      <summary>The KOM line asks me to type a time</summary>
+      <p>Strava didn't send the KOM time for that segment. Open the segment on strava.com, copy the KOM time (e.g. <span class="val">3:39</span>), type it in and click <b>Set</b>. RouteRoller remembers it.</p>
+    </details>
+    <details>
+      <summary>The app looks outdated after an update</summary>
+      <p>Reload once with <b>⌘⇧R</b> (Mac) or <b>Ctrl+Shift+R</b> (Windows), or quit and reopen the installed app.</p>
+    </details>
+    <details>
+      <summary>I don't want to connect Strava</summary>
+      <p>Use the <b>GPX file</b> tab: export a GPX from any Strava route or activity (⋯ → Export GPX), ride it, then click <b>Download .fit</b> and upload that file to Strava yourself. Activities exported with timestamps even give you a ghost of that ride.</p>
+    </details>
+
+    <footer>
+      RouteRoller is a free, personal hobby project. It's not affiliated with or endorsed by Strava or Zwift.
+      Ride safely, and keep a fan and a towel handy. 🚴
+    </footer>
+  </main>
+</body>
+</html>
