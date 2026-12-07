@@ -8,6 +8,7 @@ import * as U from './units.js';
 
 const { dist, shortDist, elev } = U;
 import { ElevationProfile } from './profile.js';
+import { RoadView } from './road.js';
 import { makeGhost, ghostDistAt, ghostTimeAt, loadSegmentPRGhost, paceGhost, parseDuration } from './ghost.js';
 
 // ---------- helpers ----------
@@ -126,10 +127,32 @@ function drawRouteOnMap(route) {
 }
 
 // ---------- profile ----------
-const profile = new ElevationProfile($('#profile'), $('#profileTip'));
-$('#profileMode').addEventListener('click', () => {
-  $('#profileMode').textContent = profile.toggleMode() === 'full' ? 'Full route' : 'Next 2 km';
-});
+// Two views share the same data: the elevation profile (full route / follow) and the road-ahead view.
+const elevation = new ElevationProfile($('#profile'), $('#profileTip'));
+const road = new RoadView($('#road'));
+const views = [elevation, road];
+const profile = {
+  setRoute: (r) => views.forEach((v) => v.setRoute(r)),
+  setPosition: (d, v, c) => views.forEach((x) => x.setPosition(d, v, c)),
+  setGhosts: (list) => views.forEach((x) => x.setGhosts(list)),
+  setAnimating: (on) => views.forEach((x) => x.setAnimating(on)),
+  draw: () => views.forEach((x) => x.draw()),
+};
+
+function applyView() {
+  const view = ['full', 'follow', 'road'].includes(settings.view) ? settings.view : 'full';
+  document.querySelectorAll('.viewSwitch button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.view === view)));
+  $('#profile').hidden = view === 'road';
+  $('#road').hidden = view !== 'road';
+  $('#profileTip').hidden = true;
+  elevation.mode = view === 'follow' ? 'ahead' : 'full';
+  profile.draw();
+}
+document.querySelectorAll('.viewSwitch button').forEach((b) => b.addEventListener('click', () => {
+  settings.view = b.dataset.view;
+  saveSettings();
+  applyView();
+}));
 
 // ---------- Strava card ----------
 function renderStrava() {
@@ -505,6 +528,7 @@ function applyUnits() {
   renderRouteMeta();
   renderPicker();
   renderGhostInfo();
+  if (state.route) road.buildGeometry(); // distance boards switch between km and mi
   profile.draw();
   if (state.ride) renderDash(readInputs(), sampleAt(state.route, state.ride.dist));
 }
@@ -933,7 +957,7 @@ document.addEventListener('visibilitychange', () => {
   renderStrava();
   setTab(settings.tab);
   updateControls();
-  profile.draw();
+  applyView();
   // tick even when not riding, so live power/HR show before the start
   setInterval(() => { if (!ticker && state.ride) renderDash(readInputs(), sampleAt(state.route, state.ride.dist)); }, 500);
 })();

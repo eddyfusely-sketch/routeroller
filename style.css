@@ -143,7 +143,11 @@ body.hideSidebar .sidebar { display: none; }
 
 .viz { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; flex: 1; min-height: 260px; }
 .profileWrap, .mapWrap { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; min-height: 240px; }
-#profile { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#profile, #road { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#road[hidden], #profile[hidden] { display: none; }
+.viewSwitch { position: absolute; right: 8px; top: 8px; display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(15, 18, 22, 0.82); border: 1px solid var(--line); z-index: 2; }
+.viewSwitch button { border: none; background: transparent; border-radius: 999px; font-size: 11.5px; padding: 3px 10px; color: var(--muted); }
+.viewSwitch button[aria-checked="true"] { background: var(--panel-2); color: var(--text); }
 #map { position: absolute; inset: 0; background: #1b1f25; }
 .tip { position: absolute; top: 6px; background: rgba(10, 12, 15, 0.9); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: 12px; pointer-events: none; white-space: nowrap; }
 .chip { position: absolute; right: 8px; top: 8px; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: rgba(15, 18, 22, 0.8); }
@@ -166,9 +170,9 @@ body.hideSidebar .sidebar { display: none; }
 .result.behind { color: var(--bad); }
 
 /* ---- next-climb banner ---- */
-.profileWrap.withClimbs #profile { top: 64px; height: calc(100% - 64px); }
+.profileWrap.withClimbs #profile, .profileWrap.withClimbs #road { top: 64px; height: calc(100% - 64px); }
 .climbBanner {
-  position: absolute; left: 8px; right: 112px; top: 8px; height: 50px;
+  position: absolute; left: 8px; right: 220px; top: 8px; height: 50px;
   display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center;
   background: rgba(15, 18, 22, 0.88); border: 1px solid var(--line); border-radius: 10px;
   padding: 7px 12px 9px; pointer-events: none; animation: cbIn 0.35s ease-out;
@@ -189,6 +193,11 @@ body.hideSidebar .sidebar { display: none; }
 @keyframes cbIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @keyframes cbPop { 50% { transform: scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .climbBanner { animation: none !important; } }
+@media (max-width: 640px) {
+  .climbBanner { right: 8px; top: 42px; }
+  .profileWrap.withClimbs #profile, .profileWrap.withClimbs #road { top: 98px; height: calc(100% - 98px); }
+}
+.profileWrap:has(#road:not([hidden])) { min-height: 320px; }
 
 /* ---- dialog ---- */
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; width: min(460px, calc(100vw - 32px)); }

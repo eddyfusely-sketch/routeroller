@@ -122,13 +122,18 @@
       <div class="viz">
         <div class="profileWrap">
           <canvas id="profile"></canvas>
+          <canvas id="road" hidden></canvas>
           <div id="profileTip" class="tip" hidden></div>
           <div id="climbBanner" class="climbBanner" hidden>
             <span id="cbIcon" class="cbIcon">⛰</span>
             <div class="cbText"><b id="cbTitle"></b><small id="cbSub"></small></div>
             <div class="cbBar"><div id="cbFill"></div></div>
           </div>
-          <button id="profileMode" class="chip" title="Toggle full route / next 2 km">Full route</button>
+          <div class="viewSwitch" role="radiogroup" aria-label="View">
+            <button type="button" role="radio" data-view="full" title="Whole route">Full route</button>
+            <button type="button" role="radio" data-view="follow" title="Follow camera: the next stretch">Follow</button>
+            <button type="button" role="radio" data-view="road" title="Road ahead, seen from behind you">Road</button>
+          </div>
         </div>
         <div class="mapWrap"><div id="map"></div></div>
       </div>
