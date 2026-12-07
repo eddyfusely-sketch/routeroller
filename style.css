@@ -224,6 +224,40 @@ body.hideSidebar .sidebar { display: none; }
 @keyframes cdPop { 0% { transform: scale(1.6); opacity: 0; } 18% { transform: scale(1); opacity: 1; } 80% { opacity: 1; } 100% { transform: scale(0.92); opacity: 0.85; } }
 @media (prefers-reduced-motion: reduce) { .cdNum.pop { animation: none; } }
 
+/* ---- finish celebrations (PR purple, KOM gold) ---- */
+.celebration { position: absolute; inset: 0; z-index: 4; overflow: hidden; cursor: pointer; background: rgba(10, 12, 15, 0); transition: background 0.4s; }
+.celebration.in { background: rgba(10, 12, 15, 0.82); }
+.celebration.out { opacity: 0; transition: opacity 0.4s; }
+.celFx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.celCard {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.4); opacity: 0;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; width: min(92%, 420px);
+}
+.celebration.in .celCard { animation: celIn 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) forwards; }
+@keyframes celIn { to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+.celTrophy { width: clamp(64px, 22%, 96px); height: auto; animation: celBob 2.4s ease-in-out infinite; }
+@keyframes celBob { 50% { transform: translateY(-5px) rotate(-2deg); } }
+.celShine { animation: celShine 2.2s ease-in-out infinite; }
+@keyframes celShine { 0%, 60% { transform: translateX(-60px) skewX(-20deg); } 100% { transform: translateX(90px) skewX(-20deg); } }
+.celTitle { font-size: clamp(20px, 4vw, 28px); font-weight: 800; color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); }
+.celebration.kom .celTitle { color: #ffd76a; }
+.celPill { font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 999px; }
+.celPill.pr { background: #3c3489; color: #cecbf6; }
+.celPill.kom { background: #633806; color: #fac775; }
+.celSub { font-size: 13px; color: #c9d1db; }
+.celSkip { font-size: 11px; color: #8b95a3; margin-top: 4px; }
+.celRays {
+  position: absolute; left: 50%; top: 50%; width: 560px; height: 560px; margin: -280px 0 0 -280px; border-radius: 50%; opacity: 0;
+  background: repeating-conic-gradient(rgba(255, 200, 61, 0.16) 0 9deg, transparent 9deg 24deg);
+  animation: celSpin 14s linear infinite; transition: opacity 0.6s;
+}
+.celebration.in .celRays { opacity: 1; }
+@keyframes celSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .celTrophy, .celShine, .celRays { animation: none; }
+  .celebration.in .celCard { animation: none; opacity: 1; transform: translate(-50%, -50%); }
+}
+
 /* ---- dialog ---- */
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; width: min(460px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgba(0, 0, 0, 0.6); }

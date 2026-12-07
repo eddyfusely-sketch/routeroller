@@ -9,6 +9,7 @@ import * as U from './units.js';
 const { dist, shortDist, elev } = U;
 import { ElevationProfile } from './profile.js';
 import { RoadView } from './road.js';
+import { celebrate } from './celebration.js';
 import { makeGhost, ghostDistAt, ghostTimeAt, loadSegmentPRGhost, paceGhost, parseDuration } from './ghost.js';
 
 // ---------- helpers ----------
@@ -832,6 +833,30 @@ function beep(freq, ms) {
   } catch { /* sound is optional */ }
 }
 
+/** Victory jingles: a rising arpeggio for a PR, a fanfare ending on a chord for the KOM. */
+function jingle(kind) {
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = audioCtx.currentTime + 0.05;
+    const note = (freq, start, len, vol = 0.18) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'triangle'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t0 + start);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + start + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + start + len);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t0 + start); o.stop(t0 + start + len + 0.05);
+    };
+    if (kind === 'kom') {
+      [[392, 0, 0.16], [523.25, 0.14, 0.16], [659.25, 0.28, 0.16], [783.99, 0.42, 0.26], [659.25, 0.68, 0.13], [783.99, 0.8, 0.13]]
+        .forEach(([f, s, l]) => note(f, s, l));
+      [1046.5, 1318.5, 1568].forEach((f) => note(f, 0.96, 1.1, 0.12)); // final chord
+    } else {
+      [[523.25, 0, 0.14], [659.25, 0.12, 0.14], [783.99, 0.24, 0.14], [1046.5, 0.36, 0.55]].forEach(([f, s, l]) => note(f, s, l));
+    }
+  } catch { /* sound is optional */ }
+}
+
 function showCountdown(text, sub, kind = '') {
   const el = $('#countdown');
   el.hidden = !text;
@@ -918,9 +943,35 @@ function finishRide(completed) {
   source()?.setGrade(0);
   keepAwake(false);
   updateControls();
-  document.body.classList.remove('hideSidebar');
-  if (r.recorder.empty) { toast('Ride too short to save.'); return; }
-  openSaveDialog();
+  const afterCelebration = () => {
+    document.body.classList.remove('hideSidebar');
+    map.invalidateSize();
+    if (r.recorder.empty) { toast('Ride too short to save.'); return; }
+    openSaveDialog();
+  };
+  const show = completed && celebrationFor(r);
+  if (!show) { afterCelebration(); return; }
+  jingle(show.kind);
+  celebrate($('.profileWrap'), show).then(afterCelebration);
+}
+
+/** Celebration content when you beat your PR and/or the KOM ghost, else null. */
+function celebrationFor(r) {
+  const won = {};
+  for (const s of activeGhosts()) {
+    if (s.id !== 'pr' && s.id !== 'kom') continue;
+    const gain = s.ghost.total - r.elapsed;
+    if (gain > 0) won[s.id] = { gain, total: s.ghost.total };
+  }
+  if (won.kom) {
+    const pills = [{ kind: 'kom', text: `${clock(won.kom.gain)} faster than the KOM` }];
+    if (won.pr) pills.push({ kind: 'pr', text: `and a new PR by ${clock(won.pr.gain)}` });
+    return { kind: 'kom', title: 'KOM time beaten!', pills, sub: `${clock(r.elapsed)} · KOM ${clock(won.kom.total)} · indoor ride` };
+  }
+  if (won.pr) {
+    return { kind: 'pr', title: 'New PR!', pills: [{ kind: 'pr', text: `${clock(won.pr.gain)} faster than your best` }], sub: `${clock(r.elapsed)} · previous ${clock(won.pr.total)}` };
+  }
+  return null;
 }
 
 // ---------- save / upload ----------
