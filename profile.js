@@ -14,6 +14,7 @@ export class ElevationProfile {
     this.ctx = canvas.getContext('2d');
     this.route = null;
     this.mode = 'full'; // 'full' | 'ahead' (follow camera)
+    this.marker = 'bike'; // 'bike' | 'dot'
     this.hoverX = null;
     this.live = { d: 0, v: 0, cadence: 0, at: performance.now() };
     this.ghosts = []; // [{ d, v, color, label }]
@@ -235,8 +236,13 @@ export class ElevationProfile {
       const x = X(g.d);
       if (x < padL - 30 || x > w + 30) return;
       const y = Y(sampleAt(r, g.d).ele);
-      this.drawBike(x, y, slopeAngle(g.d), g.color, 0.62, this.crank * 0.97 + 1.3 + i, scale);
-      if (g.label) labels.push({ x, y: y - 44 * scale, text: g.label, color: g.color });
+      if (this.marker === 'dot') {
+        this.drawDot(x, y, g.color, 0.92, 6);
+        if (g.label) labels.push({ x, y: y - 20, text: g.label, color: g.color });
+      } else {
+        this.drawBike(x, y, slopeAngle(g.d), g.color, 0.62, this.crank * 0.97 + 1.3 + i, scale);
+        if (g.label) labels.push({ x, y: y - 44 * scale, text: g.label, color: g.color });
+      }
     });
     let riderTop = null;
     if (pos.rider >= d0 - 30 && pos.rider <= d1 + 30) {
@@ -246,8 +252,13 @@ export class ElevationProfile {
       ctx.setLineDash([3, 3]);
       ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
       ctx.setLineDash([]);
-      this.drawBike(x, y, slopeAngle(pos.rider), RIDER_COLOR, 1, this.crank, scale);
-      riderTop = { x, y: y - 40 * scale };
+      if (this.marker === 'dot') {
+        this.drawDot(x, y, RIDER_COLOR, 1, 7);
+        riderTop = { x, y: y - 12 };
+      } else {
+        this.drawBike(x, y, slopeAngle(pos.rider), RIDER_COLOR, 1, this.crank, scale);
+        riderTop = { x, y: y - 40 * scale };
+      }
     }
     // Labels last, so riders never cover them; nudge up when they'd collide
     // with each other or sit on top of your own cyclist.
@@ -315,6 +326,17 @@ export class ElevationProfile {
     ctx.lineWidth = 1.8 * s;
     ctx.beginPath(); ctx.moveTo(shoulder[0], shoulder[1]); ctx.lineTo(hand[0], hand[1]); ctx.stroke();
     ctx.beginPath(); ctx.arc(shoulder[0] + 3 * s, shoulder[1] - 4 * s, 3.2 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /** The classic marker: a filled dot with a white ring, sitting on the profile line. */
+  drawDot(x, y, color, alpha, radius) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
     ctx.restore();
   }
 

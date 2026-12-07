@@ -133,10 +133,20 @@
             <div id="cdNum" class="cdNum">10</div>
             <div id="cdSub" class="cdSub">Get ready · start pedalling</div>
           </div>
+          <div class="panelTools">
+          <div class="markerSwitch" role="radiogroup" aria-label="Rider marker">
+            <button type="button" role="radio" data-marker="dot" title="Show riders as dots" aria-label="Dot">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="5.5" fill="currentColor" stroke="#fff" stroke-width="1.6"/></svg>
+            </button>
+            <button type="button" role="radio" data-marker="bike" title="Show riders as cyclists" aria-label="Bike">
+              <svg viewBox="0 0 24 24" width="18" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16l4-7h5.5l3.5 7M9.5 9l3 7 2.5-7M8 6.5h3"/></svg>
+            </button>
+          </div>
           <div class="viewSwitch" role="radiogroup" aria-label="View">
             <button type="button" role="radio" data-view="full" title="Whole route">Full route</button>
             <button type="button" role="radio" data-view="follow" title="Follow camera: the next stretch">Follow</button>
             <button type="button" role="radio" data-view="road" title="Road ahead, seen from behind you">Road</button>
+          </div>
           </div>
         </div>
         <div class="mapWrap"><div id="map"></div></div>

@@ -146,8 +146,18 @@ function applyView() {
   $('#road').hidden = view !== 'road';
   $('#profileTip').hidden = true;
   elevation.mode = view === 'follow' ? 'ahead' : 'full';
+  // dot or cyclist on the profile (the road view always shows the rider)
+  const marker = settings.marker === 'dot' ? 'dot' : 'bike';
+  elevation.marker = marker;
+  document.querySelectorAll('.markerSwitch button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.marker === marker)));
+  document.querySelector('.markerSwitch').hidden = view === 'road';
   profile.draw();
 }
+document.querySelectorAll('.markerSwitch button').forEach((b) => b.addEventListener('click', () => {
+  settings.marker = b.dataset.marker;
+  saveSettings();
+  applyView();
+}));
 document.querySelectorAll('.viewSwitch button').forEach((b) => b.addEventListener('click', () => {
   settings.view = b.dataset.view;
   saveSettings();
