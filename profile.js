@@ -3,6 +3,7 @@
 // pulsing steep sections and a smooth follow camera. Runs at display refresh
 // rate while riding, and redraws on demand otherwise.
 import { sampleAt, gradeColor } from './route.js';
+import { dist, shortDist, elev, unitLength, distUnit } from './units.js';
 
 const RIDER_COLOR = '#ff7a1a';
 
@@ -131,7 +132,9 @@ export class ElevationProfile {
     const camMoving = Math.abs(ta - c.a) + Math.abs(tb - c.b) > 1 || Math.abs(tlo - c.lo) + Math.abs(thiPadded - c.hi) > 0.2;
     const d0 = c.a, d1 = c.b, lo = c.lo, hi = c.hi;
 
-    const padL = 44, padR = 10, padT = 10, padB = 20;
+    ctx.font = '11px system-ui, sans-serif';
+    const padL = Math.max(44, Math.ceil(Math.max(ctx.measureText(elev(lo)).width, ctx.measureText(elev(hi)).width)) + 12);
+    const padR = 10, padT = 10, padB = 20;
     const pw = w - padL - padR, ph = h - padT - padB;
     const X = (d) => padL + ((d - d0) / (d1 - d0)) * pw;
     const Y = (e) => padT + ph - ((e - lo) / (hi - lo)) * ph;
@@ -147,14 +150,15 @@ export class ElevationProfile {
       const e = lo + ((hi - lo) * i) / 3;
       const y = Y(e);
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
-      ctx.fillText(`${Math.round(e)} m`, padL - 6, y);
+      ctx.fillText(elev(e), padL - 6, y);
     }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    const kmSpan = (d1 - d0) / 1000;
-    const tick = [0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 50].find((t) => kmSpan / t <= 8) || 100;
-    for (let k = Math.ceil(d0 / 1000 / tick) * tick; k <= d1 / 1000 + 1e-9; k += tick) {
-      ctx.fillText(`${+k.toFixed(2)} km`, X(k * 1000), h - padB + 5);
+    const U = unitLength();
+    const span = (d1 - d0) / U;
+    const tick = [0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 50].find((t) => span / t <= 8) || 100;
+    for (let k = Math.ceil(d0 / U / tick) * tick; k <= d1 / U + 1e-9; k += tick) {
+      ctx.fillText(`${+k.toFixed(2)} ${distUnit()}`, X(k * U), h - padB + 5);
     }
 
     // ----- terrain, one column per pixel; steep parts (≥ 10%) pulse while riding -----
@@ -200,8 +204,7 @@ export class ElevationProfile {
       if (cb - ca > 90) {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
-        const len = cl.length >= 1000 ? `${(cl.length / 1000).toFixed(1)} km` : `${Math.round(cl.length / 10) * 10} m`;
-        ctx.fillText(`⛰ ${len} · ${(cl.avg * 100).toFixed(1)}%`, (ca + cb) / 2, y - 3);
+        ctx.fillText(`⛰ ${shortDist(cl.length)} · ${(cl.avg * 100).toFixed(1)}%`, (ca + cb) / 2, y - 3);
       }
     }
 
@@ -267,7 +270,7 @@ export class ElevationProfile {
       ctx.strokeStyle = 'rgba(255,255,255,0.4)';
       ctx.beginPath(); ctx.moveTo(this.hoverX, padT); ctx.lineTo(this.hoverX, padT + ph); ctx.stroke();
       this.tip.hidden = false;
-      this.tip.textContent = `${(d / 1000).toFixed(2)} km · ${Math.round(s.ele)} m · ${(s.grade * 100).toFixed(1)}%`;
+      this.tip.textContent = `${dist(d)} · ${elev(s.ele)} · ${(s.grade * 100).toFixed(1)}%`;
       const left = Math.min(w - this.tip.offsetWidth - 4, Math.max(4, this.hoverX - this.tip.offsetWidth / 2));
       this.tip.style.left = `${left}px`;
     }

@@ -92,6 +92,9 @@ body.hideSidebar .sidebar { display: none; }
 .note.ok { border-color: #1f5a40; color: #9ff0c9; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .rangeLabel { margin-top: 12px; }
+.units { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--bg); padding: 3px; border-radius: 9px; margin-bottom: 4px; }
+.units button { border: none; background: transparent; padding: 6px 2px; font-size: 13px; color: var(--muted); }
+.units button[aria-checked="true"] { background: var(--panel-2); color: var(--text); }
 .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 8px; }
 .linkish { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 12px; }
 

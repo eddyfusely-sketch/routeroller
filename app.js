@@ -4,13 +4,16 @@ import { SmartTrainer, HeartRateMonitor, SimulatedTrainer, bluetoothAvailable } 
 import { RiderPhysics } from './physics.js';
 import { Recorder } from './recorder.js';
 import { buildFIT } from './fit.js';
+import * as U from './units.js';
+
+const { dist, shortDist, elev } = U;
 import { ElevationProfile } from './profile.js';
 import { makeGhost, ghostDistAt, ghostTimeAt, loadSegmentPRGhost, paceGhost, parseDuration } from './ghost.js';
 
 // ---------- helpers ----------
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
-const km = (m) => `${(m / 1000).toFixed(m < 10000 ? 2 : 1)} km`;
+const km = (m) => dist(m); // km or miles, per the Units setting
 const pct = (g) => `${(g * 100).toFixed(1)}%`;
 const clock = (s) => {
   s = Math.max(0, Math.round(s));
@@ -32,7 +35,9 @@ function toast(msg, isError = false) {
 // ---------- state ----------
 const SETTINGS_KEY = 'rr.settings';
 const settings = Object.assign({ riderKg: 75, bikeKg: 9, difficulty: 50, descents: true, tab: 'segments' }, readJSON(SETTINGS_KEY));
-if (!settings.ghostOn) settings.ghostOn = { pr: settings.ghost !== false, ride: settings.ghost !== false, kom: true };
+// Existing riders keep what they've been using (km); brand-new ones get a locale-based default.
+if (!settings.units) settings.units = Object.keys(readJSON(SETTINGS_KEY)).length ? 'metric' : U.defaultUnits();
+if (!settings.ghostOn) settings.ghostOn ={ pr: settings.ghost !== false, ride: settings.ghost !== false, kom: true };
 const KOM_KEY = 'rr.komTimes'; // KOM times you typed in, per segment id
 const signedClock = (s) => `${s < 0 ? '−' : '+'}${clock(Math.abs(s))}`;
 const fmtDate = (d) => { const x = new Date(d); return Number.isNaN(x.getTime()) ? '' : x.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
@@ -231,13 +236,13 @@ async function renderPicker() {
 
   if (tab === 'segments') {
     list.innerHTML = items.map((s) => itemHTML(`segment:${s.id}`, s.name,
-      `${km(s.distance)} · ${pct((s.average_grade || 0) / 100)} avg · ${Math.round(Math.max(0, (s.elevation_high || 0) - (s.elevation_low || 0)))} m${s.city ? ` · ${esc(s.city)}` : ''}`)).join('');
+      `${km(s.distance)} · ${pct((s.average_grade || 0) / 100)} avg · ${elev(Math.max(0, (s.elevation_high || 0) - (s.elevation_low || 0)))}${s.city ? ` · ${esc(s.city)}` : ''}`)).join('');
   } else if (tab === 'routes') {
     list.innerHTML = items.map((r) => itemHTML(`route:${r.id_str || r.id}`, r.name,
-      `${km(r.distance)} · ${Math.round(r.elevation_gain || 0)} m ↑${r.type === 2 ? ' · run route' : ''}`)).join('');
+      `${km(r.distance)} · ${elev(r.elevation_gain || 0)} ↑${r.type === 2 ? ' · run route' : ''}`)).join('');
   } else {
     list.innerHTML = items.map((a) => itemHTML(`activity:${a.id}`, a.name,
-      `${new Date(a.start_date).toLocaleDateString()} · ${km(a.distance)} · ${Math.round(a.total_elevation_gain || 0)} m ↑ · ${esc(a.sport_type || a.type)}`)).join('');
+      `${new Date(a.start_date).toLocaleDateString()} · ${km(a.distance)} · ${elev(a.total_elevation_gain || 0)} ↑ · ${esc(a.sport_type || a.type)}`)).join('');
   }
   list.querySelectorAll('.item').forEach((b) => b.addEventListener('click', () => loadFromStrava(b.dataset.key)));
 }
@@ -300,8 +305,7 @@ function loadRoute(route, alreadyConfirmed = false) {
   state.route = route;
   state.ride = null;
   $('#routeName').textContent = route.name;
-  const kindLabel = { segment: 'Strava segment', route: 'Strava route', activity: 'Strava activity', undefined: 'GPX' }[route.meta?.kind];
-  $('#routeMeta').textContent = `${kindLabel} · ${km(route.total)} · ${Math.round(route.gain)} m climbing · avg ${pct(route.avgGrade)} · max ${pct(route.maxGrade)}${route.hasElevation ? '' : ' · ⚠ no elevation data (flat ride)'}`;
+  renderRouteMeta();
   drawRouteOnMap(route);
   profile.setRoute(route);
 
@@ -317,6 +321,13 @@ function loadRoute(route, alreadyConfirmed = false) {
   resetRide();
   toast(`Loaded “${route.name}”`);
   renderPicker();
+}
+
+function renderRouteMeta() {
+  const route = state.route;
+  if (!route) return;
+  const kindLabel = { segment: 'Strava segment', route: 'Strava route', activity: 'Strava activity', undefined: 'GPX' }[route.meta?.kind];
+  $('#routeMeta').textContent = `${kindLabel} · ${km(route.total)} · ${elev(route.gain)} climbing · avg ${pct(route.avgGrade)} · max ${pct(route.maxGrade)}${route.hasElevation ? '' : ' · ⚠ no elevation data (flat ride)'}`;
 }
 
 // ---------- ghosts ----------
@@ -480,10 +491,35 @@ if (!bluetoothAvailable()) {
 }
 
 // ---------- settings ----------
+/** Switch km ↔ miles: update every label and redraw what's on screen. */
+function applyUnits() {
+  U.setUnits(settings.units);
+  document.querySelectorAll('.units button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.units === settings.units)));
+  document.querySelectorAll('.wUnit').forEach((s) => { s.textContent = U.weightUnit(); });
+  $('#setRider').value = U.kgToShown(settings.riderKg);
+  $('#setBike').value = U.kgToShown(settings.bikeKg);
+  $('#setRider').step = U.isImperial() ? '1' : '0.5';
+  $('#setBike').step = U.isImperial() ? '1' : '0.5';
+  $('#mSpeedUnit').textContent = U.speedUnit();
+  $('#mAheadLabel').textContent = U.aheadLabel();
+  renderRouteMeta();
+  renderPicker();
+  renderGhostInfo();
+  profile.draw();
+  if (state.ride) renderDash(readInputs(), sampleAt(state.route, state.ride.dist));
+}
+
 function bindSettings() {
   const rider = $('#setRider'), bike = $('#setBike'), diff = $('#setDiff'), desc = $('#setDescents');
-  rider.value = settings.riderKg; bike.value = settings.bikeKg; diff.value = settings.difficulty; desc.checked = settings.descents;
+  diff.value = settings.difficulty; desc.checked = settings.descents;
   $('#diffOut').textContent = `${settings.difficulty}%`;
+  applyUnits();
+  document.querySelectorAll('.units button').forEach((b) => b.addEventListener('click', () => {
+    if (settings.units === b.dataset.units) return;
+    settings.units = b.dataset.units;
+    saveSettings();
+    applyUnits();
+  }));
   const massChanged = () => {
     saveSettings();
     if (state.ride) state.ride.physics.totalMass = settings.riderKg + settings.bikeKg;
@@ -495,8 +531,8 @@ function bindSettings() {
       refreshGhosts();
     }
   };
-  rider.addEventListener('change', () => { settings.riderKg = +rider.value || 75; massChanged(); });
-  bike.addEventListener('change', () => { settings.bikeKg = +bike.value || 9; massChanged(); });
+  rider.addEventListener('change', () => { settings.riderKg = U.shownToKg(+rider.value) || 75; massChanged(); });
+  bike.addEventListener('change', () => { settings.bikeKg = U.shownToKg(+bike.value) || 9; massChanged(); });
   diff.addEventListener('input', () => { settings.difficulty = +diff.value; $('#diffOut').textContent = `${settings.difficulty}%`; saveSettings(); });
   desc.addEventListener('change', () => { settings.descents = desc.checked; saveSettings(); });
 }
@@ -601,7 +637,7 @@ function renderDash(input, here) {
   const src = source();
   $('#mPower').textContent = src ? Math.round(input.power) : '–';
   $('#mAvgPower').textContent = ride?.powerCount ? Math.round(ride.powerSum / ride.powerCount) : '–';
-  $('#mSpeed').textContent = (v * 3.6).toFixed(1);
+  $('#mSpeed').textContent = U.speedValue(v).toFixed(1);
   $('#mCad').textContent = input.cadence != null ? Math.round(input.cadence) : '–';
   $('#mHr').textContent = input.hr ?? '–';
   if (route) {
@@ -610,11 +646,11 @@ function renderDash(input, here) {
     g.style.color = gradeColor(here.grade);
     const tg = src?.sentGrade;
     $('#mTrainerGrade').textContent = tg != null ? `${tg.toFixed(1)}%` : '–';
-    $('#mAhead').textContent = pct(avgGradeBetween(route, ride.dist, ride.dist + 500));
+    $('#mAhead').textContent = pct(avgGradeBetween(route, ride.dist, ride.dist + U.aheadDistance()));
     $('#mDist').textContent = km(ride.dist);
     $('#mRemain').textContent = `${km(route.total - ride.dist)} to go`;
-    $('#mClimb').textContent = `${Math.round(ride.climbed)} m`;
-    $('#mClimbOf').textContent = `of ${Math.round(route.gain)} m`;
+    $('#mClimb').textContent = elev(ride.climbed);
+    $('#mClimbOf').textContent = `of ${elev(route.gain)}`;
     $('#mTime').textContent = clock(ride.moving);
     const avgV = ride.moving > 5 ? ride.dist / ride.moving : 0;
     $('#mEta').textContent = avgV > 0.5 ? `≈ ${clock((route.total - ride.dist) / avgV)} left` : 'moving time';
@@ -625,7 +661,6 @@ function renderDash(input, here) {
 }
 
 // ---------- next-climb banner ----------
-const shortDist = (m) => (m >= 1000 ? km(m) : `${Math.max(10, Math.round(m / 10) * 10)} m`);
 const LOOKAHEAD = 1500; // announce a climb this far ahead
 
 function renderClimbBanner() {
@@ -646,7 +681,7 @@ function renderClimbBanner() {
     const c = ride.summit.climb;
     icon = '🏁'; kind = 'summit';
     title = 'Summit!';
-    sub = `${shortDist(c.length)} at ${pct(c.avg)} · +${Math.round(c.gain)} m done`;
+    sub = `${shortDist(c.length)} at ${pct(c.avg)} · +${elev(c.gain)} done`;
     progress = 1;
   } else if (current) {
     const toTop = current.end - d;
@@ -664,11 +699,11 @@ function renderClimbBanner() {
     } else if (next.start - d > LOOKAHEAD) {
       kind = 'far';
       title = `Next climb in ${shortDist(next.start - d)}`;
-      sub = `${shortDist(next.length)} at ${pct(next.avg)} · +${Math.round(next.gain)} m`;
+      sub = `${shortDist(next.length)} at ${pct(next.avg)} · +${elev(next.gain)}`;
     } else {
       kind = 'ahead';
       title = `Climb in ${shortDist(next.start - d)}`;
-      sub = `${shortDist(next.length)} at ${pct(next.avg)} · max ${pct(next.max)} · +${Math.round(next.gain)} m`;
+      sub = `${shortDist(next.length)} at ${pct(next.avg)} · max ${pct(next.max)} · +${elev(next.gain)}`;
       progress = 1 - (next.start - d) / LOOKAHEAD;
     }
   }
@@ -694,11 +729,11 @@ function renderGhostTiles() {
       continue;
     }
     const gap = ride.elapsed - ghostTimeAt(g, ride.dist); // + = you are behind
-    const meters = Math.round(Math.abs(ghostDistAt(g, ride.elapsed) - ride.dist));
+    const apart = shortDist(Math.abs(ghostDistAt(g, ride.elapsed) - ride.dist));
     b.textContent = signedClock(gap);
     b.className = gap <= 0 ? 'ahead' : 'behind';
     const ghostDone = ride.elapsed >= g.total && ride.dist < state.route.total;
-    sub.textContent = ghostDone ? `finished · ${meters} m to go` : `${gap <= 0 ? 'ahead' : 'behind'} by ${meters} m`;
+    sub.textContent = ghostDone ? `finished · ${shortDist(state.route.total - ride.dist)} to go` : `${gap <= 0 ? 'ahead' : 'behind'} by ${apart}`;
   }
 }
 
@@ -778,7 +813,7 @@ function finishRide(completed) {
 function openSaveDialog() {
   const r = state.ride, route = state.route;
   const sum = r.recorder.summary();
-  const summary = `${km(sum.distance)} in ${clock(sum.seconds)} · avg ${sum.avgPower} W · ${Math.round(r.climbed)} m climbed${r.completed ? '' : ' (finished early)'}`;
+  const summary = `${km(sum.distance)} in ${clock(sum.seconds)} · avg ${sum.avgPower} W · ${elev(r.climbed)} climbed${r.completed ? '' : ' (finished early)'}`;
   let resultHTML = '';
   let resultText = '';
   const raced = r.completed ? activeGhosts() : [];

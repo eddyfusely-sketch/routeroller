@@ -75,9 +75,13 @@
 
       <section class="card">
         <h2><span class="step">4</span> Ride settings</h2>
+        <div class="units" role="radiogroup" aria-label="Units">
+          <button type="button" role="radio" data-units="metric">Kilometres</button>
+          <button type="button" role="radio" data-units="imperial">Miles</button>
+        </div>
         <div class="grid2">
-          <label>Rider weight (kg)<input type="number" id="setRider" min="30" max="200" step="0.5"></label>
-          <label>Bike weight (kg)<input type="number" id="setBike" min="5" max="30" step="0.5"></label>
+          <label>Rider weight (<span class="wUnit">kg</span>)<input type="number" id="setRider" min="30" max="440" step="0.5"></label>
+          <label>Bike weight (<span class="wUnit">kg</span>)<input type="number" id="setBike" min="5" max="66" step="0.5"></label>
         </div>
         <label class="rangeLabel">Trainer difficulty <output id="diffOut"></output>
           <input type="range" id="setDiff" min="0" max="100" step="5">
@@ -105,9 +109,9 @@
 
       <div class="dash">
         <div class="tile big"><span>Power</span><b id="mPower">–</b><small>W · avg <span id="mAvgPower">–</span></small></div>
-        <div class="tile big gradeTile"><span>Gradient</span><b id="mGrade">–</b><small>trainer <span id="mTrainerGrade">–</span> · next 500 m <span id="mAhead">–</span></small></div>
+        <div class="tile big gradeTile"><span>Gradient</span><b id="mGrade">–</b><small>trainer <span id="mTrainerGrade">–</span> · <span id="mAheadLabel">next 500 m</span> <span id="mAhead">–</span></small></div>
         <div id="ghostTiles" class="ghostTiles"></div>
-        <div class="tile"><span>Speed</span><b id="mSpeed">–</b><small>km/h</small></div>
+        <div class="tile"><span>Speed</span><b id="mSpeed">–</b><small id="mSpeedUnit">km/h</small></div>
         <div class="tile"><span>Cadence</span><b id="mCad">–</b><small>rpm</small></div>
         <div class="tile"><span>Heart rate</span><b id="mHr">–</b><small>bpm</small></div>
         <div class="tile"><span>Distance</span><b id="mDist">–</b><small id="mRemain">–</small></div>
