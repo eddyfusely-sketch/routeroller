@@ -316,6 +316,7 @@ function confirmLeaveRide() {
   if (r && (r.status === 'riding' || r.status === 'paused')) {
     return confirm('A ride is in progress. Abandon it and load a new route?');
   }
+  if (r?.status === 'countdown') cancelCountdown();
   return true;
 }
 
@@ -777,8 +778,9 @@ function updateControls() {
   $('#btnPause').textContent = s === 'paused' ? 'Resume' : 'Pause';
   $('#btnPause').className = s === 'paused' ? 'primary' : '';
   $('#btnFinish').hidden = !(s === 'riding' || s === 'paused');
-  $('#btnStart').textContent = s === 'done' ? 'Ride again' : 'Start ride';
+  $('#btnStart').textContent = s === 'done' ? 'Ride again' : s === 'countdown' ? 'Cancel' : 'Start ride';
   updateStartButton();
+  if (s === 'countdown') $('#btnStart').classList.remove('primary');
 }
 
 async function keepAwake(on) {
@@ -796,15 +798,93 @@ $('#btnStart').addEventListener('click', () => {
     document.body.classList.remove('hideSidebar');
     return;
   }
+  if (state.ride.status === 'countdown') { cancelCountdown(); return; }
   if (state.ride.status === 'done') resetRide();
-  state.ride.status = 'riding';
-  profile.setAnimating(true);
+  startCountdown();
+});
+
+// ---------- 10-second countdown before the clock starts ----------
+const COUNTDOWN_SECONDS = 10;
+let countdownTimer = null;
+let audioCtx = null;
+
+/** Short beep for the last seconds (works because Start was a click). */
+function beep(freq, ms) {
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + ms / 1000);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + ms / 1000 + 0.02);
+  } catch { /* sound is optional */ }
+}
+
+function showCountdown(text, sub, kind = '') {
+  const el = $('#countdown');
+  el.hidden = !text;
+  if (!text) return;
+  $('#cdNum').textContent = text;
+  $('#cdSub').textContent = sub;
+  el.dataset.kind = kind;
+  // restart the pop animation for every new number
+  const num = $('#cdNum');
+  num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop');
+}
+
+function startCountdown() {
+  const ride = state.ride;
+  ride.status = 'countdown';
+  try { audioCtx ||= new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch { /* optional */ }
   document.body.classList.add('hideSidebar');
   map.invalidateSize();
   keepAwake(true);
+  updateControls();
+  // let you spin up against the real starting gradient while waiting
+  source()?.setGrade(trainerGradeFor(sampleAt(state.route, 0).grade));
+  const end = performance.now() + COUNTDOWN_SECONDS * 1000;
+  let shown = null;
+  clearInterval(countdownTimer);
+  const step = () => {
+    if (state.ride !== ride || ride.status !== 'countdown') { clearInterval(countdownTimer); return; }
+    const left = Math.ceil((end - performance.now()) / 1000);
+    if (left > 0) {
+      if (left !== shown) {
+        shown = left;
+        showCountdown(String(left), left > 3 ? 'Get ready · start pedalling' : 'Here we go…', left <= 3 ? 'final' : '');
+        if (left <= 3) beep(660, 160);
+      }
+      return;
+    }
+    clearInterval(countdownTimer);
+    beep(990, 420);
+    showCountdown('GO!', '', 'go');
+    setTimeout(() => { if (state.ride === ride && ride.status === 'riding') showCountdown(null); }, 900);
+    beginRide();
+  };
+  step();
+  countdownTimer = setInterval(step, 100);
+}
+
+function cancelCountdown() {
+  clearInterval(countdownTimer);
+  countdownTimer = null;
+  showCountdown(null);
+  if (state.ride?.status === 'countdown') state.ride.status = 'ready';
+  source()?.setGrade(0);
+  keepAwake(false);
+  document.body.classList.remove('hideSidebar');
+  updateControls();
+}
+
+function beginRide() {
+  state.ride.status = 'riding';
+  profile.setAnimating(true);
   startTicker();
   updateControls();
-});
+}
 
 $('#btnPause').addEventListener('click', () => {
   const r = state.ride;
@@ -930,6 +1010,7 @@ document.addEventListener('keydown', (e) => {
     $('#simPower').value = state.sim.power;
     $('#simOut').textContent = `${state.sim.power} W`;
   }
+  if (e.key === 'Escape' && state.ride?.status === 'countdown') { cancelCountdown(); return; }
   if (e.key === ' ' && state.ride && (state.ride.status === 'riding' || state.ride.status === 'paused')) {
     e.preventDefault();
     $('#btnPause').click();

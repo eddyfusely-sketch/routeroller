@@ -199,6 +199,25 @@ body.hideSidebar .sidebar { display: none; }
 }
 .profileWrap:has(#road:not([hidden])) { min-height: 320px; }
 
+/* ---- start countdown (over the profile / road) ---- */
+.countdown {
+  position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 6px; pointer-events: none;
+  background: rgba(10, 12, 15, 0.45);
+}
+.countdown[hidden] { display: none; }
+.cdNum {
+  font-size: clamp(64px, 18vh, 150px); font-weight: 800; line-height: 1; color: #fff;
+  font-variant-numeric: tabular-nums; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.55);
+}
+.cdSub { font-size: 15px; font-weight: 600; color: #e9edf2; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
+.countdown[data-kind="final"] .cdNum { color: var(--warn); }
+.countdown[data-kind="go"] { background: rgba(10, 12, 15, 0.2); }
+.countdown[data-kind="go"] .cdNum { color: var(--good); }
+.cdNum.pop { animation: cdPop 0.9s ease-out; }
+@keyframes cdPop { 0% { transform: scale(1.6); opacity: 0; } 18% { transform: scale(1); opacity: 1; } 80% { opacity: 1; } 100% { transform: scale(0.92); opacity: 0.85; } }
+@media (prefers-reduced-motion: reduce) { .cdNum.pop { animation: none; } }
+
 /* ---- dialog ---- */
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; width: min(460px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
