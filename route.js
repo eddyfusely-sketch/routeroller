@@ -147,6 +147,41 @@ export function sampleAt(route, d) {
   return { dist: x, ele: lerp(route.ele), grade: lerp(route.grade), lat: lerp(route.lat), lon: lerp(route.lon) };
 }
 
+/**
+ * Find the climbs on a route: stretches averaging ≥ 3% (over 100 m windows),
+ * at least 250 m long and 15 m of gain. Short dips (≤ 150 m) are merged in.
+ */
+export function findClimbs(route, { minGrade = 0.03, minLength = 250, minGain = 15, mergeGap = 150 } = {}) {
+  const { dist, ele, grade } = route;
+  const n = dist.length;
+  if (n < 3) return [];
+  const W = 5; // ±50 m
+  const on = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - W), b = Math.min(n - 1, i + W);
+    on.push((ele[b] - ele[a]) / Math.max(1, dist[b] - dist[a]) >= minGrade);
+  }
+  const runs = [];
+  let s = -1;
+  for (let i = 0; i <= n; i++) {
+    if (i < n && on[i]) { if (s < 0) s = i; } else if (s >= 0) { runs.push([s, i - 1]); s = -1; }
+  }
+  const merged = [];
+  for (const r of runs) {
+    const prev = merged[merged.length - 1];
+    if (prev && dist[r[0]] - dist[prev[1]] <= mergeGap && ele[r[0]] >= ele[prev[1]] - 5) prev[1] = r[1];
+    else merged.push([...r]);
+  }
+  return merged.map(([a, b]) => {
+    let top = a;
+    for (let i = a; i <= b; i++) if (ele[i] >= ele[top]) top = i;
+    let max = 0;
+    for (let i = a; i < top; i++) max = Math.max(max, grade[i]);
+    const length = dist[top] - dist[a], gain = ele[top] - ele[a];
+    return { start: dist[a], end: dist[top], length, gain, avg: gain / Math.max(1, length), max };
+  }).filter((c) => c.length >= minLength && c.gain >= minGain);
+}
+
 /** Average gradient between two distances. */
 export function avgGradeBetween(route, from, to) {
   const b = Math.min(route.total, to);

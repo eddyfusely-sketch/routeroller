@@ -1,5 +1,5 @@
 import { strava } from './strava.js';
-import { parseGPX, fromStreams, sampleAt, avgGradeBetween, gradeColor } from './route.js';
+import { parseGPX, fromStreams, sampleAt, avgGradeBetween, gradeColor, findClimbs } from './route.js';
 import { SmartTrainer, HeartRateMonitor, SimulatedTrainer, bluetoothAvailable } from './trainer.js';
 import { RiderPhysics } from './physics.js';
 import { Recorder } from './recorder.js';
@@ -51,9 +51,9 @@ const state = {
 };
 
 const GHOST_STYLE = {
-  pr: { color: '#b388ff', name: 'your PR', tile: 'vs. your PR' },
-  ride: { color: '#b388ff', name: 'the ghost', tile: 'vs. ghost' },
-  kom: { color: '#ffc83d', name: 'the KOM', tile: 'vs. KOM' },
+  pr: { color: '#b388ff', name: 'your PR', tile: 'vs. your PR', short: 'PR' },
+  ride: { color: '#b388ff', name: 'the ghost', tile: 'vs. ghost', short: 'Ghost' },
+  kom: { color: '#ffc83d', name: 'the KOM', tile: 'vs. KOM', short: 'KOM' },
 };
 const slot = (id) => state.slots.find((s) => s.id === id);
 const activeGhosts = () => state.slots.filter((s) => s.status === 'ready' && s.ghost && settings.ghostOn[s.id] !== false);
@@ -70,7 +70,16 @@ let routeLayer = null;
 const riderMarker = L.circleMarker([0, 0], { radius: 8, color: '#fff', weight: 2, fillColor: '#ff7a1a', fillOpacity: 1 });
 const ghostMarkers = {};
 
-const ghostProfileList = (elapsed) => activeGhosts().map((s) => ({ d: ghostDistAt(s.ghost, elapsed), color: GHOST_STYLE[s.id].color }));
+/** Ghosts for the animated profile: position, speed (for smooth motion) and a gap label. */
+const ghostProfileList = (elapsed) => activeGhosts().map((s) => {
+  const g = s.ghost, st = GHOST_STYLE[s.id];
+  const d = ghostDistAt(g, elapsed);
+  const v = elapsed < g.total ? Math.max(0, ghostDistAt(g, elapsed + 1) - d) : 0;
+  let label = st.short;
+  const ride = state.ride;
+  if (ride && ride.status !== 'ready' && ride.dist > 5) label = `${st.short} ${signedClock(ride.elapsed - ghostTimeAt(g, ride.dist))}`;
+  return { d, v, color: st.color, label };
+});
 
 /** Move every ghost (map + profile) to where it is after `elapsed` seconds. */
 function placeGhosts(elapsed) {
@@ -285,6 +294,9 @@ function confirmLeaveRide() {
 function loadRoute(route, alreadyConfirmed = false) {
   if (!alreadyConfirmed && !confirmLeaveRide()) return;
   stopTicker();
+  profile.setAnimating(false);
+  route.climbs = findClimbs(route);
+  document.querySelector('.profileWrap').classList.toggle('withClimbs', route.climbs.length > 0);
   state.route = route;
   state.ride = null;
   $('#routeName').textContent = route.name;
@@ -575,7 +587,7 @@ function tick() {
       if (!map.getBounds().pad(-0.15).contains(riderMarker.getLatLng())) map.panTo(riderMarker.getLatLng());
     }
     profile.setGhosts(ghostProfileList(ride.elapsed));
-    profile.setPosition(ride.dist);
+    profile.setPosition(ride.dist, ride.dist >= route.total ? 0 : v, input.cadence ?? 0);
     renderDash(input, here);
     if (ride.dist >= route.total) finishRide(true);
   } else {
@@ -608,7 +620,64 @@ function renderDash(input, here) {
     $('#mEta').textContent = avgV > 0.5 ? `≈ ${clock((route.total - ride.dist) / avgV)} left` : 'moving time';
     $('#progressBar').style.width = `${(ride.dist / route.total) * 100}%`;
     renderGhostTiles();
+    renderClimbBanner();
   }
+}
+
+// ---------- next-climb banner ----------
+const shortDist = (m) => (m >= 1000 ? km(m) : `${Math.max(10, Math.round(m / 10) * 10)} m`);
+const LOOKAHEAD = 1500; // announce a climb this far ahead
+
+function renderClimbBanner() {
+  const el = $('#climbBanner');
+  const ride = state.ride, route = state.route;
+  const climbs = route?.climbs || [];
+  if (!ride || !climbs.length) { el.hidden = true; return; }
+  const d = ride.dist, now = performance.now();
+  let icon = '⛰', title = '', sub = '', progress = 0, kind = '';
+
+  const current = climbs.find((c) => d >= c.start && d < c.end);
+  if (ride.onClimb && !current && d >= ride.onClimb.end) {
+    ride.summit = { climb: ride.onClimb, until: now + 5000 }; // just crested
+  }
+  ride.onClimb = current || null;
+
+  if (ride.summit && now < ride.summit.until) {
+    const c = ride.summit.climb;
+    icon = '🏁'; kind = 'summit';
+    title = 'Summit!';
+    sub = `${shortDist(c.length)} at ${pct(c.avg)} · +${Math.round(c.gain)} m done`;
+    progress = 1;
+  } else if (current) {
+    const toTop = current.end - d;
+    const remain = (sampleAt(route, current.end).ele - sampleAt(route, d).ele) / Math.max(1, toTop);
+    kind = 'on';
+    title = `${shortDist(toTop)} to the top`;
+    sub = `${pct(remain)} average to go · max ${pct(current.max)}`;
+    progress = (d - current.start) / current.length;
+  } else {
+    const next = climbs.find((c) => c.start > d);
+    if (!next) {
+      kind = 'none';
+      title = 'No more climbs';
+      sub = 'Enjoy the run to the finish';
+    } else if (next.start - d > LOOKAHEAD) {
+      kind = 'far';
+      title = `Next climb in ${shortDist(next.start - d)}`;
+      sub = `${shortDist(next.length)} at ${pct(next.avg)} · +${Math.round(next.gain)} m`;
+    } else {
+      kind = 'ahead';
+      title = `Climb in ${shortDist(next.start - d)}`;
+      sub = `${shortDist(next.length)} at ${pct(next.avg)} · max ${pct(next.max)} · +${Math.round(next.gain)} m`;
+      progress = 1 - (next.start - d) / LOOKAHEAD;
+    }
+  }
+  el.hidden = false;
+  el.dataset.kind = kind;
+  $('#cbIcon').textContent = icon;
+  $('#cbTitle').textContent = title;
+  $('#cbSub').textContent = sub;
+  $('#cbFill').style.width = `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`;
 }
 
 function renderGhostTiles() {
@@ -670,6 +739,7 @@ $('#btnStart').addEventListener('click', () => {
   }
   if (state.ride.status === 'done') resetRide();
   state.ride.status = 'riding';
+  profile.setAnimating(true);
   document.body.classList.add('hideSidebar');
   map.invalidateSize();
   keepAwake(true);
@@ -680,6 +750,8 @@ $('#btnStart').addEventListener('click', () => {
 $('#btnPause').addEventListener('click', () => {
   const r = state.ride;
   r.status = r.status === 'paused' ? 'riding' : 'paused';
+  profile.setAnimating(r.status === 'riding');
+  if (r.status === 'paused') profile.setPosition(r.dist, 0, 0);
   if (r.status === 'paused') source()?.setGrade(0);
   updateControls();
 });
@@ -691,6 +763,8 @@ $('#btnFinish').addEventListener('click', () => {
 function finishRide(completed) {
   const r = state.ride;
   r.status = 'done';
+  profile.setAnimating(false);
+  profile.setPosition(r.dist, 0, 0);
   r.completed = completed;
   source()?.setGrade(0);
   keepAwake(false);
@@ -790,7 +864,7 @@ $('#toggleSidebar').addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input, textarea')) return;
+  if (e.target.matches?.('input, textarea')) return;
   if (state.sim.connected && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
     e.preventDefault();
     state.sim.power = Math.max(0, Math.min(1500, state.sim.power + (e.key === 'ArrowUp' ? 10 : -10)));
