@@ -83,6 +83,8 @@
           <label>Rider weight (<span class="wUnit">kg</span>)<input type="number" id="setRider" min="30" max="440" step="0.5"></label>
           <label>Bike weight (<span class="wUnit">kg</span>)<input type="number" id="setBike" min="5" max="66" step="0.5"></label>
         </div>
+        <label>Max heart rate (bpm)<input type="number" id="setMaxHr" min="100" max="230" step="1" inputmode="numeric" placeholder="e.g. 185 · empty = off"></label>
+        <small class="hint">A pulsing heart warns you while you ride above it.</small>
         <label class="rangeLabel">Trainer difficulty <output id="diffOut"></output>
           <input type="range" id="setDiff" min="0" max="100" step="5">
         </label>
@@ -128,6 +130,10 @@
             <span id="cbIcon" class="cbIcon">⛰</span>
             <div class="cbText"><b id="cbTitle"></b><small id="cbSub"></small></div>
             <div class="cbBar"><div id="cbFill"></div></div>
+          </div>
+          <div id="hrAlert" class="hrAlert" hidden role="alert">
+            <svg class="hrHeart" viewBox="0 0 32 30" aria-hidden="true"><path d="M16 29 C6 21 1 15.5 1 9.5 A7.8 7.8 0 0 1 16 5.8 A7.8 7.8 0 0 1 31 9.5 C31 15.5 26 21 16 29Z"/><path class="hrShine" d="M7.5 7.2 a4 4 0 0 1 4.2 -1.2" fill="none"/></svg>
+            <div class="hrText"><b id="hrNow">–</b><small>bpm · max <span id="hrMax">–</span></small></div>
           </div>
           <div id="countdown" class="countdown" hidden aria-live="assertive">
             <div id="cdNum" class="cdNum">10</div>

@@ -224,6 +224,31 @@ body.hideSidebar .sidebar { display: none; }
 @keyframes cdPop { 0% { transform: scale(1.6); opacity: 0; } 18% { transform: scale(1); opacity: 1; } 80% { opacity: 1; } 100% { transform: scale(0.92); opacity: 0.85; } }
 @media (prefers-reduced-motion: reduce) { .cdNum.pop { animation: none; } }
 
+/* ---- max heart-rate warning (small, bottom-left of the route view) ---- */
+/* profile views: top-left of the graph (usually empty sky); road view: bottom-left over the meadow */
+.hrAlert {
+  position: absolute; left: 52px; top: 52px; z-index: 3; display: flex; align-items: center; gap: 10px;
+  padding: 8px 14px 8px 10px; border-radius: 14px; pointer-events: none;
+  background: rgba(15, 18, 22, 0.86); border: 1px solid rgba(255, 84, 104, 0.7);
+  animation: hrIn 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.hrAlert[hidden] { display: none; }
+.profileWrap.withClimbs .hrAlert { top: 76px; }
+.profileWrap:has(#road:not([hidden])) .hrAlert { top: auto; bottom: 14px; left: 12px; }
+@media (max-width: 640px) {
+  .profileWrap.withClimbs .hrAlert { top: 108px; }
+  .profileWrap:has(#road:not([hidden])) .hrAlert { top: auto; }
+}
+.hrHeart { width: 40px; height: 38px; flex: none; overflow: visible; animation: hrBeat var(--beat, 0.33s) ease-in-out infinite; transform-origin: 50% 55%; }
+.hrHeart path:first-child { fill: #ff4d63; filter: drop-shadow(0 0 6px rgba(255, 77, 99, 0.75)); }
+.hrShine { stroke: rgba(255, 255, 255, 0.75); stroke-width: 1.8; stroke-linecap: round; }
+.hrText b { display: block; font-size: 24px; line-height: 1; color: #ff6b7d; font-variant-numeric: tabular-nums; }
+.hrText small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+@keyframes hrBeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.22); } 30% { transform: scale(0.98); } 45% { transform: scale(1.12); } 65% { transform: scale(1); } }
+@keyframes hrIn { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+#mHr.over { color: #ff6b7d; }
+@media (prefers-reduced-motion: reduce) { .hrHeart, .hrAlert { animation: none; } }
+
 /* ---- finish celebrations (PR purple, KOM gold) ---- */
 .celebration { position: absolute; inset: 0; z-index: 4; overflow: hidden; cursor: pointer; background: rgba(10, 12, 15, 0); transition: background 0.4s; }
 .celebration.in { background: rgba(10, 12, 15, 0.82); }

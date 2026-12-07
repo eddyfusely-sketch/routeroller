@@ -567,6 +567,16 @@ function bindSettings() {
       refreshGhosts();
     }
   };
+  const maxHr = $('#setMaxHr');
+  maxHr.value = settings.maxHr || '';
+  maxHr.addEventListener('change', () => {
+    const v = Math.round(+maxHr.value);
+    settings.maxHr = v >= 100 && v <= 230 ? v : null;
+    maxHr.value = settings.maxHr || '';
+    if (maxHr.value === '' && +v) toast('Enter a max heart rate between 100 and 230 bpm, or leave it empty.', true);
+    saveSettings();
+    renderHrAlert(readInputs().hr);
+  });
   rider.addEventListener('change', () => { settings.riderKg = U.shownToKg(+rider.value) || 75; massChanged(); });
   bike.addEventListener('change', () => { settings.bikeKg = U.shownToKg(+bike.value) || 9; massChanged(); });
   diff.addEventListener('input', () => { settings.difficulty = +diff.value; $('#diffOut').textContent = `${settings.difficulty}%`; saveSettings(); });
@@ -676,6 +686,7 @@ function renderDash(input, here) {
   $('#mSpeed').textContent = U.speedValue(v).toFixed(1);
   $('#mCad').textContent = input.cadence != null ? Math.round(input.cadence) : '–';
   $('#mHr').textContent = input.hr ?? '–';
+  renderHrAlert(input.hr);
   if (route) {
     const g = $('#mGrade');
     g.textContent = pct(here.grade);
@@ -694,6 +705,25 @@ function renderDash(input, here) {
     renderGhostTiles();
     renderClimbBanner();
   }
+}
+
+// ---------- max heart-rate warning ----------
+let hrAlertOn = false;
+
+/** Pulsing heart while you ride above your max HR; it goes away once you're back below. */
+function renderHrAlert(hr) {
+  const max = settings.maxHr;
+  const riding = ['countdown', 'riding', 'paused'].includes(state.ride?.status);
+  if (!max || !riding || !hr) hrAlertOn = false;
+  else if (hr > max) hrAlertOn = true;
+  else if (hr < max) hrAlertOn = false; // exactly at max: keep the current state (no flicker)
+  const el = $('#hrAlert');
+  if (el.hidden === hrAlertOn) el.hidden = !hrAlertOn; // only touch the DOM on change, so the pop-in plays once
+  $('#mHr').classList.toggle('over', hrAlertOn);
+  if (!hrAlertOn) return;
+  $('#hrNow').textContent = Math.round(hr);
+  $('#hrMax').textContent = max;
+  el.style.setProperty('--beat', `${(60 / Math.max(40, hr)).toFixed(3)}s`); // beats in time with you
 }
 
 // ---------- next-climb banner ----------
