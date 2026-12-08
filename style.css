@@ -122,6 +122,8 @@ body.hideSidebar .sidebar { display: none; }
 .device.on .dot { background: var(--good); box-shadow: 0 0 0 3px rgba(62, 207, 142, 0.15); }
 .device.busy .dot { background: var(--warn); }
 .simControls { margin-top: 6px; }
+.protoRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px 19px; }
+.protoRow select { width: auto; margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; color: var(--text); font-size: 13px; }
 
 /* ---- stage ---- */
 .routeHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }

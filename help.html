@@ -95,7 +95,7 @@
 
     <h2>What you need</h2>
     <ul class="need">
-      <li><b>A smart trainer with Bluetooth "FTMS".</b> Most trainers from about 2020 on support it: Wahoo KICKR / KICKR CORE, Tacx Neo / Flux, Elite, Saris, Zwift Hub, JetBlack, Van Rysel and more.</li>
+      <li><b>A Bluetooth smart trainer with "FTMS" or Tacx "FE-C".</b> Most trainers from about 2020 on support FTMS: Wahoo KICKR / KICKR CORE, Tacx Neo / Flux, Elite, Saris, Zwift Hub, JetBlack, Van Rysel and more. Tacx trainers without FTMS work through Tacx FE-C over Bluetooth.</li>
       <li><b>A Mac or Windows PC with Google Chrome</b> (or Microsoft Edge), <b>or an iPad with the free Bluefy browser.</b> Safari can't talk to Bluetooth trainers.</li>
       <li><b>A Strava account.</b> A free account is fine.</li>
     </ul>
@@ -164,7 +164,8 @@
         <li><b>Mac:</b> System Settings → Privacy &amp; Security → <b>Bluetooth</b> → switch on <b>Google Chrome</b>, then quit Chrome (⌘Q) and reopen it.</li>
         <li><b>Windows:</b> make sure Bluetooth is on in Settings.</li>
         <li><b>iPad:</b> you must use the <b>Bluefy</b> browser, not Safari or Chrome.</li>
-        <li>Very old trainers without FTMS support (older Wahoo/Tacx firmware) may not work. A firmware update in the manufacturer's app often adds it.</li>
+        <li><b>Tacx trainers</b> (Neo, Neo 2/2T, Flux, Vortex…): leave <b>Trainer protocol</b> (under the Connect button) on <b>Auto</b>. If it doesn't connect or the resistance doesn't change, pick <b>Tacx FE-C</b>, then Disconnect and Connect again. Updating the firmware with the free <b>Tacx Utility</b> app also helps.</li>
+        <li>Very old trainers without FTMS or Tacx FE-C may not work. A firmware update in the manufacturer's app often adds FTMS.</li>
       </ul>
     </details>
     <details>
@@ -180,6 +181,7 @@
       <ul>
         <li>Check the <b>trainer</b> value under <i>Gradient</i>. It should change as the road goes up.</li>
         <li>If the trainer line says <i>"no resistance control yet"</i>, another app is still holding the trainer. Close it; RouteRoller keeps retrying.</li>
+        <li>Tacx trainer? Try <b>Trainer protocol → Tacx FE-C</b>, then reconnect. The trainer line shows which protocol is in use (FTMS or FE-C).</li>
         <li>Raise <b>Trainer difficulty</b> if climbs feel too easy.</li>
       </ul>
     </details>

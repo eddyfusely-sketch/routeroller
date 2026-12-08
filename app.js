@@ -469,7 +469,7 @@ function bindDevice(dev, el, label) {
     const isConnected = s.startsWith('connected');
     el.classList.toggle('on', s === 'connected');
     el.classList.toggle('busy', /connecting|no resistance/.test(s));
-    status.textContent = isConnected ? `${dev.name} · ${s}` : s;
+    status.textContent = isConnected ? `${dev.name} · ${s}${dev.protocolLabel ? ` · ${dev.protocolLabel}` : ''}` : s;
     btn.textContent = dev.connected ? 'Disconnect' : label;
     if (s === 'lost connection') toast(`${dev.name} connection lost.`, true);
     updateStartButton();
@@ -486,7 +486,7 @@ async function toggleDevice(dev, el) {
   if (dev.connected) { await dev.disconnect(); return; }
   btn.disabled = true;
   try {
-    await dev.connect();
+    await dev.connect(dev === state.trainer ? settings.trainerProtocol || 'auto' : undefined);
   } catch (e) {
     const cancelled = e.name === 'NotFoundError' && /cancel/i.test(e.message);
     if (!cancelled) {
@@ -567,6 +567,13 @@ function bindSettings() {
       refreshGhosts();
     }
   };
+  const proto = $('#setProto');
+  proto.value = settings.trainerProtocol || 'auto';
+  proto.addEventListener('change', () => {
+    settings.trainerProtocol = proto.value;
+    saveSettings();
+    if (state.trainer.connected) toast('Disconnect and connect the trainer again to use the new protocol.');
+  });
   const maxHr = $('#setMaxHr');
   maxHr.value = settings.maxHr || '';
   maxHr.addEventListener('change', () => {

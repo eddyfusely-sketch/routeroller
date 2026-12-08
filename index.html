@@ -56,6 +56,13 @@
           <div class="devInfo"><b>Smart trainer</b><small class="devStatus">not connected</small></div>
           <button data-action="trainer">Connect</button>
         </div>
+        <label class="protoRow">Trainer protocol
+          <select id="setProto">
+            <option value="auto">Auto (recommended)</option>
+            <option value="ftms">FTMS only</option>
+            <option value="fec">Tacx FE-C</option>
+          </select>
+        </label>
         <div class="device" id="devHr">
           <span class="dot"></span>
           <div class="devInfo"><b>Heart rate</b><small class="devStatus">optional</small></div>

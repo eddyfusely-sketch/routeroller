@@ -1,5 +1,6 @@
-// Smart trainer control over Bluetooth FTMS (Fitness Machine Service),
-// a heart-rate strap, and a keyboard-driven simulator for testing.
+// Smart trainer control over Bluetooth: FTMS (Fitness Machine Service), or
+// Tacx "FE-C over Bluetooth" for Tacx trainers without FTMS. Plus a heart-rate
+// strap and a keyboard-driven simulator for testing.
 
 const FTMS = 0x1826;
 const INDOOR_BIKE_DATA = 0x2ad2;
@@ -15,6 +16,56 @@ const OP = { REQUEST_CONTROL: 0x00, RESET: 0x01, START: 0x07, SIM_PARAMS: 0x11, 
 const RESULT_TEXT = { 2: 'not supported', 3: 'invalid parameter', 4: 'operation failed', 5: 'control not permitted' };
 
 export const bluetoothAvailable = () => typeof navigator !== 'undefined' && !!navigator.bluetooth;
+
+// ---- Tacx FE-C over Bluetooth: ANT+ FE-C data pages wrapped in ANT messages ----
+const TACX_FEC = '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e';
+const TACX_FEC_READ = '6e40fec2-b5a3-f393-e0a9-e50e24dcca9e';
+const TACX_FEC_WRITE = '6e40fec3-b5a3-f393-e0a9-e50e24dcca9e';
+const FEC_CRR = 80; // rolling resistance 0.004 (resolution 0.00005)
+const FEC_CW = 51;  // wind resistance coefficient 0.51 kg/m (resolution 0.01)
+
+/** Wrap an 8-byte FE-C page as an ANT "acknowledged data" message on channel 5, with XOR checksum. */
+export function fecFrame(page) {
+  const msg = [0xa4, 0x09, 0x4f, 0x05, ...page];
+  msg.push(msg.reduce((a, b) => a ^ b, 0));
+  return new Uint8Array(msg);
+}
+
+/** FE-C page 51 "Track resistance": grade in 0.01 % with a −200 % offset, plus rolling resistance. */
+export function fecTrackResistance(gradePct) {
+  const raw = Math.max(0, Math.min(40000, Math.round((gradePct + 200) * 100)));
+  return [0x33, 0xff, 0xff, 0xff, 0xff, raw & 0xff, (raw >> 8) & 0xff, FEC_CRR];
+}
+
+/** FE-C page 50 "Wind resistance": air drag coefficient, no wind, no drafting. */
+export const fecWindResistance = () => [0x32, 0xff, 0xff, 0xff, 0xff, FEC_CW, 127, 100];
+
+/** Read an incoming FE-C message (page 16 general data or page 25 trainer data). */
+export function parseFecMessage(dv) {
+  let o;
+  if (dv.byteLength >= 12 && dv.getUint8(0) === 0xa4) {
+    if (![0x4e, 0x4f].includes(dv.getUint8(2))) return null;
+    o = 4;
+  } else if (dv.byteLength === 8) {
+    o = 0;
+  } else {
+    return null;
+  }
+  const b = (i) => dv.getUint8(o + i);
+  const r = {};
+  if (b(0) === 0x10) {                         // page 16: general FE data
+    const speed = b(4) | (b(5) << 8);           // 0.001 m/s
+    if (speed !== 0xffff) r.speed = speed * 0.0036; // km/h
+    if (b(6) !== 0xff && b(6) > 0) r.hr = b(6);
+  } else if (b(0) === 0x19) {                  // page 25: specific trainer data
+    if (b(2) !== 0xff) r.cadence = b(2);
+    const power = b(5) | ((b(6) & 0x0f) << 8); // 12-bit instantaneous power
+    if (power !== 0xfff) r.power = power;
+  } else {
+    return null;
+  }
+  return r;
+}
 
 export function parseIndoorBikeData(dv) {
   const flags = dv.getUint16(0, true);
@@ -84,19 +135,70 @@ export class SmartTrainer extends BleDevice {
     this._pumpTimer = null;
   }
 
-  async connect() {
-    this.device = await navigator.bluetooth.requestDevice({ filters: [{ services: [FTMS] }] });
+  /** mode: 'auto' (FTMS, else Tacx FE-C), 'ftms' or 'fec'. */
+  async connect(mode = 'auto') {
+    this.mode = mode;
+    const tacx = [{ services: [TACX_FEC] }, { namePrefix: 'Tacx' }];
+    const filters = mode === 'ftms' ? [{ services: [FTMS] }] : mode === 'fec' ? tacx : [{ services: [FTMS] }, ...tacx];
+    this.device = await navigator.bluetooth.requestDevice({ filters, optionalServices: [FTMS, TACX_FEC] });
     this.name = this.device.name || 'Smart trainer';
     this._manualDisconnect = false;
     this.device.addEventListener('gattserverdisconnected', () => this._onDisconnect());
     await this._setup();
   }
 
+  get protocolLabel() { return this.protocol === 'fec' ? 'FE-C' : this.protocol === 'ftms' ? 'FTMS' : ''; }
+
   async _setup() {
     this._emit('status', 'connecting…');
     const server = await this.device.gatt.connect();
-    const svc = await server.getPrimaryService(FTMS);
+    let ftms = null;
+    if (this.mode !== 'fec') {
+      try { ftms = await server.getPrimaryService(FTMS); } catch { /* not offered */ }
+    }
+    if (ftms) return this._setupFtms(ftms);
+    if (this.mode === 'ftms') throw new Error("this trainer doesn't offer FTMS. Try Auto or Tacx FE-C under Trainer protocol");
+    let fec;
+    try { fec = await server.getPrimaryService(TACX_FEC); } catch {
+      throw new Error(this.mode === 'fec'
+        ? "this trainer doesn't offer Tacx FE-C over Bluetooth. Try Auto or FTMS under Trainer protocol"
+        : 'this trainer supports neither FTMS nor Tacx FE-C over Bluetooth. A firmware update may help');
+    }
+    return this._setupFec(fec);
+  }
 
+  async _setupFec(svc) {
+    this.protocol = 'fec';
+    const rd = await svc.getCharacteristic(TACX_FEC_READ);
+    rd.addEventListener('characteristicvaluechanged', (e) => {
+      const r = parseFecMessage(e.target.value);
+      if (!r) return;
+      Object.assign(this.data, r);
+      this.lastDataAt = performance.now();
+      this._emit('data', this.data);
+    });
+    await rd.startNotifications();
+    this.fecWrite = await svc.getCharacteristic(TACX_FEC_WRITE);
+    // FE-C has no "request control" step: the trainer follows whoever sends pages.
+    this.connected = true;
+    this._sentGrade = null;
+    this.hasControl = true;
+    try { await this._fecSend(fecWindResistance()); } catch { /* optional */ }
+    this._emit('status', 'connected');
+    if (this._wantedGrade != null) this._pump();
+  }
+
+  /** Send one FE-C page, serialized with other writes. */
+  _fecSend(page) {
+    const buf = fecFrame(page), ch = this.fecWrite;
+    const run = () => (ch.writeValue ? ch.writeValue(buf) : ch.writeValueWithResponse(buf));
+    const p = this._queue.then(run, run);
+    this._queue = p.catch(() => {});
+    return p;
+  }
+
+  async _setupFtms(svc) {
+    this.protocol = 'ftms';
     const ibd = await svc.getCharacteristic(INDOOR_BIKE_DATA);
     ibd.addEventListener('characteristicvaluechanged', (e) => {
       Object.assign(this.data, parseIndoorBikeData(e.target.value));
@@ -195,7 +297,8 @@ export class SmartTrainer extends BleDevice {
         await this._takeControl();
         this._emit('status', 'connected');
       }
-      await this._command([OP.SIM_PARAMS, 0, 0, g & 0xff, (g >> 8) & 0xff, CRR, CW], 'set grade');
+      if (this.protocol === 'fec') await this._fecSend(fecTrackResistance(g / 100));
+      else await this._command([OP.SIM_PARAMS, 0, 0, g & 0xff, (g >> 8) & 0xff, CRR, CW], 'set grade');
       this._sentGrade = g;
       this._emit('grade', g / 100);
     } catch (e) {
@@ -211,7 +314,7 @@ export class SmartTrainer extends BleDevice {
   async disconnect() {
     this._manualDisconnect = true;
     clearTimeout(this._pumpTimer);
-    if (this.connected) {
+    if (this.connected && this.protocol === 'ftms') {
       try { await this._command([OP.RESET], 'release control'); } catch { /* ignore */ }
     }
     await super.disconnect();
