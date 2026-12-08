@@ -348,7 +348,8 @@ export class RoadView {
     const labels = [];
     this.ghosts.forEach((g, i) => {
       const gd = Math.max(0, Math.min(r.total, g.d + (g.v || 0) * lag));
-      if (gd > me + 1 && gd < reach) addSprite(gd, { ghost: g, lane: i % 2 ? 0.8 : -0.8, labels }, i % 2 ? 0.8 : -0.8);
+      const lane = [-0.9, 0.9, -2.1][i % 3]; // own lane per ghost (PR, KOM, QOM)
+      if (gd > me + 1 && gd < reach) addSprite(gd, { ghost: g, lane, labels }, lane);
     });
     if (r.total > me && r.total < reach) addSprite(r.total, { finish: true });
     items.sort((a, b) => b.z - a.z);

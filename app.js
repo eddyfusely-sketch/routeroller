@@ -61,6 +61,7 @@ const GHOST_STYLE = {
   pr: { color: '#b388ff', name: 'your PR', tile: 'vs. your PR', short: 'PR' },
   ride: { color: '#b388ff', name: 'the ghost', tile: 'vs. ghost', short: 'Ghost' },
   kom: { color: '#ffc83d', name: 'the KOM', tile: 'vs. KOM', short: 'KOM' },
+  qom: { color: '#4fd1c5', name: 'the QOM', tile: 'vs. QOM', short: 'QOM' },
 };
 const slot = (id) => state.slots.find((s) => s.id === id);
 const activeGhosts = () => state.slots.filter((s) => s.status === 'ready' && s.ghost && settings.ghostOn[s.id] !== false);
@@ -333,9 +334,13 @@ async function loadFromStrava(key) {
     }
     loadRoute(route, true);
     if (kind === 'segment') {
-      state.slots = [{ id: 'pr', status: 'loading' }, { id: 'kom', status: 'missing', segId: String(id) }];
-      const typed = readJSON(KOM_KEY)[String(id)];
-      setKom(typed || parseDuration(info.xoms?.kom ?? info.xoms?.overall));
+      state.slots = [
+        { id: 'pr', status: 'loading' },
+        { id: 'kom', status: 'missing', segId: String(id) },
+        { id: 'qom', status: 'missing', segId: String(id) },
+      ];
+      setCrown('kom', readJSON(CROWN_KEYS.kom)[String(id)] || parseDuration(info.xoms?.kom ?? info.xoms?.overall));
+      setCrown('qom', readJSON(CROWN_KEYS.qom)[String(id)] || parseDuration(info.xoms?.qom));
       renderGhostInfo();
       placeGhosts(0);
       loadPRGhost(route, () => loadSegmentPRGhost(info, route.total));
@@ -418,21 +423,27 @@ async function loadPRGhost(route, loader) {
   refreshGhosts();
 }
 
-/** KOM ghost: Strava only gives the KOM time, so pacing is simulated (steady power at your weight). */
-function setKom(seconds) {
-  const s = slot('kom');
+/**
+ * KOM / QOM ghosts ("crowns"): Strava only gives the record time, so pacing is
+ * simulated (steady power at your weight).
+ */
+const CROWN_KEYS = { kom: KOM_KEY, qom: 'rr.qomTimes' }; // times you typed in, per segment id
+const isCrown = (id) => id === 'kom' || id === 'qom';
+
+function setCrown(id, seconds) {
+  const s = slot(id);
   if (!s) return;
   s.seconds = seconds || null;
-  s.ghost = seconds ? paceGhost(state.route, seconds, settings.riderKg + settings.bikeKg, { label: 'KOM' }) : null;
+  s.ghost = seconds ? paceGhost(state.route, seconds, settings.riderKg + settings.bikeKg, { label: id.toUpperCase() }) : null;
   s.status = s.ghost ? 'ready' : 'missing';
 }
 
-function saveTypedKom(seconds) {
-  const s = slot('kom');
-  const all = readJSON(KOM_KEY);
+function saveTypedCrown(id, seconds) {
+  const s = slot(id);
+  const all = readJSON(CROWN_KEYS[id]);
   all[s.segId] = seconds;
-  writeJSON(KOM_KEY, all);
-  setKom(seconds);
+  writeJSON(CROWN_KEYS[id], all);
+  setCrown(id, seconds);
   renderGhostInfo();
   refreshGhosts();
 }
@@ -448,15 +459,16 @@ function renderGhostInfo() {
     const toggle = `<label class="check ghostToggle"><input type="checkbox" data-ghost="${s.id}"${settings.ghostOn[s.id] !== false ? ' checked' : ''}> Race</label>`;
     if (s.status === 'loading') return row(`${dot}Looking for your PR on this segment…`);
     if (s.id === 'pr' && s.status === 'missing') return row(`${dot}No PR of yours on this segment yet — this ride will set one!`);
-    if (s.id === 'kom' && s.status === 'missing') {
-      return row(`${dot}<b>KOM</b> · Strava didn't send the time. Type it from the segment page:
-        <input class="komTime" data-komin placeholder="m:ss" inputmode="numeric"> <button type="button" data-komset>Set</button>`);
+    const crown = s.id.toUpperCase();
+    if (isCrown(s.id) && s.status === 'missing') {
+      return row(`${dot}<b>${crown}</b> · Strava didn't send the time. Type it from the segment page:
+        <input class="komTime" data-crownin="${s.id}" placeholder="m:ss" inputmode="numeric"> <button type="button" data-crownset="${s.id}">Set</button>`);
     }
     const g = s.ghost;
-    if (s.id === 'kom') {
+    if (isCrown(s.id)) {
       const w = g.watts ? ` · ≈ ${g.watts} W (${(g.watts / settings.riderKg).toFixed(1)} W/kg) at your weight` : '';
       const you = pr?.ghost && Math.abs(pr.ghost.total - g.total) <= 1 ? ' · 👑 that’s you!' : '';
-      return row(`${dot}<b>KOM</b> · ${clock(g.total)}${w}${you}${toggle}<button type="button" class="linkish" data-komedit>edit time</button>`);
+      return row(`${dot}<b>${crown}</b> · ${clock(g.total)}${w}${you}${toggle}<button type="button" class="linkish" data-crownedit="${s.id}">edit time</button>`);
     }
     const date = g.date ? ` · ${esc(fmtDate(g.date))}` : '';
     const even = g.even ? ' · <small>even pace (detailed timing unavailable)</small>' : '';
@@ -479,20 +491,22 @@ $('#ghostInfo').addEventListener('change', (e) => {
   refreshGhosts();
 });
 $('#ghostInfo').addEventListener('click', (e) => {
-  if (e.target.matches('[data-komset]')) {
-    const sec = parseDuration($('#ghostInfo [data-komin]').value);
-    if (!sec) { toast('Type the KOM time like 3:39 (or 1:02:03).', true); return; }
-    saveTypedKom(sec);
-  } else if (e.target.matches('[data-komedit]')) {
-    const v = prompt('KOM time from the Strava segment page (m:ss):', clock(slot('kom').seconds));
+  const setId = e.target.dataset.crownset, editId = e.target.dataset.crownedit;
+  if (setId) {
+    const sec = parseDuration($(`#ghostInfo [data-crownin="${setId}"]`).value);
+    if (!sec) { toast(`Type the ${setId.toUpperCase()} time like 3:39 (or 1:02:03).`, true); return; }
+    saveTypedCrown(setId, sec);
+  } else if (editId) {
+    const v = prompt(`${editId.toUpperCase()} time from the Strava segment page (m:ss):`, clock(slot(editId).seconds));
     if (v == null) return;
     const sec = parseDuration(v);
-    if (!sec) { toast('Type the KOM time like 3:39 (or 1:02:03).', true); return; }
-    saveTypedKom(sec);
+    if (!sec) { toast(`Type the ${editId.toUpperCase()} time like 3:39 (or 1:02:03).`, true); return; }
+    saveTypedCrown(editId, sec);
   }
 });
 $('#ghostInfo').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.matches('[data-komin]')) { e.preventDefault(); $('#ghostInfo [data-komset]').click(); }
+  const id = e.target.dataset?.crownin;
+  if (e.key === 'Enter' && id) { e.preventDefault(); $(`#ghostInfo [data-crownset="${id}"]`).click(); }
 });
 
 // ---------- devices ----------
@@ -603,9 +617,9 @@ function bindSettings() {
     saveSettings();
     if (state.ride) state.ride.physics.totalMass = settings.riderKg + settings.bikeKg;
     // KOM pacing depends on your weight — recompute it while not racing
-    const kom = slot('kom');
-    if (kom?.seconds && state.ride?.status !== 'riding' && state.ride?.status !== 'paused') {
-      setKom(kom.seconds);
+    const crowns = ['kom', 'qom'].map(slot).filter((s) => s?.seconds);
+    if (crowns.length && state.ride?.status !== 'riding' && state.ride?.status !== 'paused') {
+      crowns.forEach((s) => setCrown(s.id, s.seconds));
       renderGhostInfo();
       refreshGhosts();
     }
@@ -1048,18 +1062,21 @@ function finishRide(completed) {
   celebrate($('.profileWrap'), show).then(afterCelebration);
 }
 
-/** Celebration content when you beat your PR and/or the KOM ghost, else null. */
+/** Celebration content when you beat your PR and/or the KOM / QOM ghosts, else null. */
 function celebrationFor(r) {
   const won = {};
   for (const s of activeGhosts()) {
-    if (s.id !== 'pr' && s.id !== 'kom') continue;
+    if (s.id !== 'pr' && !isCrown(s.id)) continue;
     const gain = s.ghost.total - r.elapsed;
     if (gain > 0) won[s.id] = { gain, total: s.ghost.total };
   }
-  if (won.kom) {
-    const pills = [{ kind: 'kom', text: `${clock(won.kom.gain)} faster than the KOM` }];
+  const crowns = ['kom', 'qom'].filter((id) => won[id]);
+  if (crowns.length) {
+    const pills = crowns.map((id) => ({ kind: id, text: `${clock(won[id].gain)} faster than the ${id.toUpperCase()}` }));
     if (won.pr) pills.push({ kind: 'pr', text: `and a new PR by ${clock(won.pr.gain)}` });
-    return { kind: 'kom', title: 'KOM time beaten!', pills, sub: `${clock(r.elapsed)} · KOM ${clock(won.kom.total)} · indoor ride` };
+    const title = crowns.length === 2 ? 'KOM & QOM times beaten!' : `${crowns[0].toUpperCase()} time beaten!`;
+    const ref = crowns.map((id) => `${id.toUpperCase()} ${clock(won[id].total)}`).join(' · ');
+    return { kind: 'kom', title, pills, sub: `${clock(r.elapsed)} · ${ref} · indoor ride` };
   }
   if (won.pr) {
     return { kind: 'pr', title: 'New PR!', pills: [{ kind: 'pr', text: `${clock(won.pr.gain)} faster than your best` }], sub: `${clock(r.elapsed)} · previous ${clock(won.pr.total)}` };
@@ -1080,7 +1097,7 @@ function openSaveDialog() {
     for (const s of raced) {
       const g = s.ghost, who = GHOST_STYLE[s.id].name;
       const diff = r.elapsed - g.total; // negative = faster than the ghost
-      const trophy = s.id === 'kom' ? '👑' : '🏆';
+      const trophy = isCrown(s.id) ? '👑' : '🏆';
       lines.push(diff < 0
         ? `<span class="result ahead">${trophy} Faster than ${who} by ${clock(-diff)}!</span>`
         : `<span class="result behind">${clock(diff)} slower than ${who}</span>`);

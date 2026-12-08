@@ -208,6 +208,8 @@ label select { display: block; width: 100%; margin-top: 4px; background: var(--b
   .profileWrap.withClimbs #profile, .profileWrap.withClimbs #road { top: 98px; height: calc(100% - 98px); }
 }
 .profileWrap:has(#road:not([hidden])) { min-height: 320px; }
+/* road view without a climb banner: keep a slim strip for the view switch so it doesn't cover the speed box */
+.profileWrap:not(.withClimbs) #road { top: 40px; height: calc(100% - 40px); }
 
 /* ---- start countdown (over the profile / road) ---- */
 .countdown {
@@ -273,6 +275,7 @@ label select { display: block; width: 100%; margin-top: 4px; background: var(--b
 .celPill { font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 999px; }
 .celPill.pr { background: #3c3489; color: #cecbf6; }
 .celPill.kom { background: #633806; color: #fac775; }
+.celPill.qom { background: #0f4d47; color: #9ff0e6; }
 .celSub { font-size: 13px; color: #c9d1db; }
 .celSkip { font-size: 11px; color: #8b95a3; margin-top: 4px; }
 .celRays {
