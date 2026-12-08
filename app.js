@@ -1,5 +1,5 @@
 import { strava } from './strava.js';
-import { parseGPX, fromStreams, sampleAt, avgGradeBetween, gradeColor, findClimbs } from './route.js';
+import { parseGPX, fromStreams, sampleAt, avgGradeBetween, gradeColor, findClimbs, buildRoute } from './route.js';
 import { SmartTrainer, HeartRateMonitor, SimulatedTrainer, bluetoothAvailable } from './trainer.js';
 import { RiderPhysics } from './physics.js';
 import { Recorder } from './recorder.js';
@@ -10,6 +10,8 @@ const { dist, shortDist, elev } = U;
 import { ElevationProfile } from './profile.js';
 import { RoadView } from './road.js';
 import { celebrate } from './celebration.js';
+import { powerZone, hrZone } from './zones.js';
+import { FtpTest } from './ftptest.js';
 import { makeGhost, ghostDistAt, ghostTimeAt, loadSegmentPRGhost, paceGhost, parseDuration } from './ghost.js';
 
 // ---------- helpers ----------
@@ -255,6 +257,29 @@ async function renderPicker() {
   const list = $('#pickList');
   const tab = settings.tab;
 
+  if (tab === 'tests') {
+    list.innerHTML = `
+      ${itemHTML('test:ramp', 'Ramp test · about 20 min', 'The trainer sets the power (ERG) and adds a little every minute until you can\'t hold it. FTP = 75% of your best minute. Needs a smart trainer.')}
+      ${itemHTML('test:twenty', '20-minute test · about 45 min', 'Warm-up and short openers, then 20 minutes as hard as you can sustain. FTP = 95% of that average. You control the effort with your gears.')}
+      <small class="attrib">Tip: well rested, well fuelled, fan on. ${settings.ftp ? `Current FTP: ${settings.ftp} W.` : ''}</small>`;
+    list.querySelectorAll('.item').forEach((b) => b.addEventListener('click', () => startTest(b.dataset.key.split(':')[1])));
+    return;
+  }
+
+  if (tab === 'climbs') {
+    // Famous climbs ship with the app: no Strava needed, works offline.
+    if (!listCache.climbs) {
+      list.innerHTML = '<div class="empty">Loading…</div>';
+      try { listCache.climbs = await (await fetch('climbs.json')).json(); } catch { list.innerHTML = '<div class="note err">Couldn\'t load the climbs list.</div>'; return; }
+    }
+    if (settings.tab !== 'climbs') return;
+    list.innerHTML = listCache.climbs.map((c) => itemHTML(`climb:${c.id}`, c.name,
+      `${esc(c.where)} · ${km(c.km * 1000)} · ${elev(c.gain)} ↑ · ${c.avg.toFixed(1)}%<br>${esc(c.note)}`)).join('')
+      + '<small class="attrib">Routes © OpenStreetMap contributors (ODbL), routed with BRouter · elevation: SRTM</small>';
+    list.querySelectorAll('.item').forEach((b) => b.addEventListener('click', () => loadClimb(b.dataset.key.split(':')[1])));
+    return;
+  }
+
   if (tab === 'gpx') {
     list.innerHTML = `
       <label class="drop" id="drop">
@@ -316,6 +341,68 @@ async function renderPicker() {
   list.querySelectorAll('.item').forEach((b) => b.addEventListener('click', () => loadFromStrava(b.dataset.key)));
 }
 
+// ---------- guided FTP tests ----------
+/** Tests run on a long, perfectly flat virtual road; the test panel replaces the route view. */
+function startTest(type) {
+  if (!confirmLeaveRide()) return;
+  const pts = [];
+  for (let i = 0; i <= 600; i++) pts.push({ lat: 0, lon: (i * 100) / 111320, ele: 100 });
+  const route = buildRoute('', pts);
+  const test = new FtpTest(type, { ftpGuess: settings.ftp });
+  route.name = test.title.replace(/^FTP/, 'FTP');
+  route.meta = { kind: 'test', type };
+  state.selectedKey = `test:${type}`;
+  loadRoute(route, true);
+  state.test = test;
+  document.body.classList.add('testMode');
+  $('#testPanel').hidden = false;
+  renderTestPanel(test.update(0, 0, null));
+  document.querySelectorAll('#pickList .item').forEach((b) => b.classList.toggle('selected', b.dataset.key === `test:${type}`));
+  toast(type === 'ramp' ? 'Ramp test ready. Connect your trainer and press Start ride.' : '20-minute test ready. Press Start ride when you are.');
+}
+
+function runTestStep(src, input) {
+  const t = state.test, ride = state.ride;
+  const info = t.update(ride.elapsed, input.power, input.cadence);
+  if (src) {
+    if (info.step.kind === 'erg') src.setTargetPower?.(info.step.target);
+    else src.setGrade(0);
+  }
+  if (info.changed && ride.elapsed > 1) beep(880, 160);
+  renderTestPanel(info);
+  if (info.done) finishRide(true);
+}
+
+function renderTestPanel(info) {
+  const t = state.test;
+  if (!t || !info) return;
+  $('#tpTitle').textContent = t.title;
+  $('#tpStep').textContent = info.step.ramp ? `${info.step.name} · +${t.inc} W per minute` : `${info.step.name} (${info.idx + 1}/${t.steps.length})`;
+  $('#tpTargetLabel').textContent = info.step.kind === 'erg' ? 'Target power' : 'Your power';
+  $('#tpTarget').textContent = info.step.kind === 'erg' ? `${info.step.target} W` : `${Math.round(readInputs().power)} W`;
+  $('#tpLeft').textContent = clock(Math.max(0, info.stepLeft));
+  $('#tpNote').textContent = info.step.note;
+  const progress = t.totalPlanned ? state.ride.elapsed / t.totalPlanned : (info.idx - 1) / 25; // ramp: ~25 steps is a strong rider
+  $('#tpBarFill').style.width = `${Math.round(Math.max(0, Math.min(1, progress)) * 100)}%`;
+  $('#tpLive').innerHTML = info.live ? `${info.live.label}: <b>${info.live.value} W</b> → FTP ≈ <b>${info.live.ftp} W</b>` : '';
+}
+
+async function loadClimb(id) {
+  if (!confirmLeaveRide()) return;
+  const c = (listCache.climbs || []).find((x) => x.id === id);
+  if (!c) return;
+  document.querySelectorAll('#pickList .item').forEach((b) => b.classList.toggle('selected', b.dataset.key === `climb:${id}`));
+  try {
+    const route = parseGPX(await (await fetch(c.file)).text(), c.name);
+    route.name = c.name;
+    route.meta = { kind: 'climb', id };
+    state.selectedKey = `climb:${id}`;
+    loadRoute(route, true);
+  } catch (e) {
+    toast(`Couldn't load ${c.name}: ${e.message}`, true);
+  }
+}
+
 async function loadFromStrava(key) {
   if (!confirmLeaveRide()) return;
   const [kind, id] = key.split(':');
@@ -373,6 +460,7 @@ function confirmLeaveRide() {
 function loadRoute(route, alreadyConfirmed = false) {
   if (!alreadyConfirmed && !confirmLeaveRide()) return;
   stopTicker();
+  if (route.meta?.kind !== 'test') { state.test = null; document.body.classList.remove('testMode'); $('#testPanel').hidden = true; }
   profile.setAnimating(false);
   route.climbs = findClimbs(route);
   document.querySelector('.profileWrap').classList.toggle('withClimbs', route.climbs.length > 0);
@@ -401,7 +489,7 @@ function loadRoute(route, alreadyConfirmed = false) {
 function renderRouteMeta() {
   const route = state.route;
   if (!route) return;
-  const kindLabel = { segment: 'Strava segment', route: 'Strava route', activity: 'Strava activity', undefined: 'GPX' }[route.meta?.kind];
+  const kindLabel = { segment: 'Strava segment', route: 'Strava route', activity: 'Strava activity', climb: 'Famous climb', test: 'FTP test', undefined: 'GPX' }[route.meta?.kind];
   $('#routeMeta').textContent = `${kindLabel} · ${km(route.total)} · ${elev(route.gain)} climbing · avg ${pct(route.avgGrade)} · max ${pct(route.maxGrade)}${route.hasElevation ? '' : ' · ⚠ no elevation data (flat ride)'}`;
 }
 
@@ -644,6 +732,14 @@ function bindSettings() {
     saveSettings();
     if (state.trainer.connected) toast('Disconnect and connect the trainer again to use the new protocol.');
   });
+  const ftpIn = $('#setFtp');
+  ftpIn.value = settings.ftp || '';
+  ftpIn.addEventListener('change', () => {
+    const v = Math.round(+ftpIn.value);
+    settings.ftp = v >= 50 && v <= 600 ? v : null;
+    ftpIn.value = settings.ftp || '';
+    saveSettings();
+  });
   const maxHr = $('#setMaxHr');
   maxHr.value = settings.maxHr || '';
   maxHr.addEventListener('change', () => {
@@ -733,7 +829,8 @@ function tick() {
     if (here.ele > before.ele) ride.climbed += here.ele - before.ele;
 
     const src = source();
-    if (src) src.setGrade(trainerGradeFor(here.grade));
+    if (state.test) runTestStep(src, input);
+    else if (src) src.setGrade(trainerGradeFor(here.grade));
 
     const wall = Date.now();
     if (wall - ride.lastRecord >= 1000) {
@@ -763,6 +860,7 @@ function renderDash(input, here) {
   $('#mSpeed').textContent = U.speedValue(v).toFixed(1);
   $('#mCad').textContent = input.cadence != null ? Math.round(input.cadence) : '–';
   $('#mHr').textContent = input.hr ?? '–';
+  renderZones(src ? input.power : null, input.hr);
   renderHrAlert(input.hr);
   if (route) {
     const g = $('#mGrade');
@@ -782,6 +880,17 @@ function renderDash(input, here) {
     renderGhostTiles();
     renderClimbBanner();
   }
+}
+
+// ---------- training zones on the power and heart-rate tiles ----------
+function paintZone(tile, tag, zone) {
+  tile.classList.toggle('zoned', !!zone);
+  if (zone) { tile.style.setProperty('--zc', zone.color); tag.style.setProperty('--zc', zone.color); tag.textContent = `Z${zone.z} ${zone.name}`; }
+  else tag.textContent = '';
+}
+function renderZones(power, hr) {
+  paintZone($('#tPower'), $('#mPowerZone'), power != null ? powerZone(power, settings.ftp) : null);
+  paintZone($('#tHr'), $('#mHrZone'), hrZone(hr, settings.maxHr));
 }
 
 // ---------- max heart-rate warning ----------
@@ -1056,6 +1165,20 @@ function finishRide(completed) {
     if (r.recorder.empty) { toast('Ride too short to save.'); return; }
     openSaveDialog();
   };
+  if (state.test) {
+    // FTP test: work out the result and celebrate it (pressing Finish is the normal end of a ramp test)
+    r.ftpResult = state.test.result();
+    if (!r.ftpResult) { toast('The test ended too early to work out an FTP. Give it another go when you\'re fresh!', true, 8000); afterCelebration(); return; }
+    const wkg = (r.ftpResult.ftp / settings.riderKg).toFixed(1);
+    const delta = settings.ftp ? r.ftpResult.ftp - settings.ftp : null;
+    jingle(delta != null && delta <= 0 ? 'pr' : 'kom');
+    celebrate($('.profileWrap'), {
+      kind: 'pr', title: `Your FTP: ${r.ftpResult.ftp} W`,
+      pills: [{ kind: 'pr', text: `${wkg} W/kg` }, ...(delta ? [{ kind: delta > 0 ? 'qom' : 'kom', text: `${delta > 0 ? '+' : ''}${delta} W vs. your current ${settings.ftp} W` }] : [])],
+      sub: r.ftpResult.basis,
+    }).then(afterCelebration);
+    return;
+  }
   const show = completed && celebrationFor(r);
   if (!show) { afterCelebration(); return; }
   jingle(show.kind);
@@ -1108,6 +1231,18 @@ function openSaveDialog() {
   }
   $('#saveSummary').innerHTML = resultHTML + esc(summary);
   $('#saveName').value = `${route.name} — indoor`;
+  // FTP test: offer to save the new FTP; no map (the "road" is virtual)
+  const fr = route.meta?.kind === 'test' ? r.ftpResult : null;
+  $('#ftpResult').hidden = !fr;
+  $('#saveGps').checked = route.meta?.kind !== 'test';
+  $('#saveGps').disabled = route.meta?.kind === 'test';
+  if (fr) {
+    $('#ftpResultText').textContent = `FTP ${fr.ftp} W (${(fr.ftp / settings.riderKg).toFixed(1)} W/kg) · ${fr.basis}`;
+    $('#btnUseFtp').disabled = false;
+    $('#btnUseFtp').textContent = settings.ftp === fr.ftp ? 'Saved as your FTP' : 'Use as my FTP';
+    resultText = ` FTP test result: ${fr.ftp} W (${fr.basis}).`;
+    $('#saveName').value = `${route.name} — ${fr.ftp} W`;
+  }
   $('#saveDesc').value = `Ridden indoors on a smart trainer with RouteRoller (difficulty ${settings.difficulty}%).${resultText}`;
   $('#saveStatus').hidden = true;
   const canUp = strava.isConnected() && strava.canUpload();
@@ -1124,6 +1259,15 @@ function saveStatus(msg, kind = '') {
 }
 
 $('#btnCloseSave').addEventListener('click', () => $('#saveDialog').close());
+$('#btnUseFtp').addEventListener('click', () => {
+  const fr = state.ride?.ftpResult;
+  if (!fr) return;
+  settings.ftp = fr.ftp;
+  saveSettings();
+  $('#setFtp').value = fr.ftp;
+  $('#btnUseFtp').textContent = 'Saved as your FTP';
+  toast(`FTP set to ${fr.ftp} W — power zones updated.`);
+});
 $('#btnDiscard').addEventListener('click', () => {
   if (confirm('Discard this ride? It will not be saved anywhere.')) { $('#saveDialog').close(); resetRide(); }
 });

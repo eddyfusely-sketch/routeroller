@@ -1,0 +1,82 @@
+[
+  {
+    "id": "alpe-dhuez",
+    "file": "climb-alpe-dhuez.gpx",
+    "name": "Alpe d'Huez",
+    "where": "France · Isère",
+    "km": 13.0,
+    "gain": 1055,
+    "avg": 8.1,
+    "note": "21 numbered hairpins, a Tour de France legend."
+  },
+  {
+    "id": "mont-ventoux",
+    "file": "climb-mont-ventoux.gpx",
+    "name": "Mont Ventoux (Bédoin)",
+    "where": "France · Provence",
+    "km": 21.6,
+    "gain": 1583,
+    "avg": 7.3,
+    "note": "The Giant of Provence: forest first, then a bare, wind-swept summit."
+  },
+  {
+    "id": "stelvio",
+    "file": "climb-stelvio.gpx",
+    "name": "Passo dello Stelvio (Prato)",
+    "where": "Italy · South Tyrol",
+    "km": 25.2,
+    "gain": 1834,
+    "avg": 7.3,
+    "note": "48 hairpins up to one of the highest paved passes in the Alps."
+  },
+  {
+    "id": "tourmalet",
+    "file": "climb-tourmalet.gpx",
+    "name": "Col du Tourmalet (Luz)",
+    "where": "France · Pyrenees",
+    "km": 18.3,
+    "gain": 1365,
+    "avg": 7.4,
+    "note": "The most-climbed pass in Tour de France history."
+  },
+  {
+    "id": "galibier",
+    "file": "climb-galibier.gpx",
+    "name": "Col du Galibier (Valloire)",
+    "where": "France · Savoie",
+    "km": 18.0,
+    "gain": 1221,
+    "avg": 6.8,
+    "note": "Long, high and wild, with a steep finish above 2,600 m."
+  },
+  {
+    "id": "izoard",
+    "file": "climb-izoard.gpx",
+    "name": "Col d'Izoard (Briançon)",
+    "where": "France · Hautes-Alpes",
+    "km": 20.3,
+    "gain": 1148,
+    "avg": 5.2,
+    "note": "Steady climbing up to the rocky Casse Déserte."
+  },
+  {
+    "id": "zoncolan",
+    "file": "climb-zoncolan.gpx",
+    "name": "Monte Zoncolan (Ovaro)",
+    "where": "Italy · Friuli",
+    "km": 10.5,
+    "gain": 1196,
+    "avg": 11.4,
+    "note": "One of the steepest climbs in professional racing."
+  },
+  {
+    "id": "mortirolo",
+    "file": "climb-mortirolo.gpx",
+    "name": "Passo del Mortirolo (Mazzo)",
+    "where": "Italy · Lombardy",
+    "km": 11.9,
+    "gain": 1294,
+    "avg": 10.9,
+    "note": "Relentlessly steep through the forest, a Giro d'Italia favourite."
+  }
+]

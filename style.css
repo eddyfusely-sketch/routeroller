@@ -101,7 +101,7 @@ label select { display: block; width: 100%; margin-top: 4px; background: var(--b
 .linkish { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 12px; }
 
 /* ---- picker ---- */
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--bg); padding: 3px; border-radius: 9px; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--bg); padding: 3px; border-radius: 9px; }
 .tabs button { border: none; background: transparent; padding: 6px 2px; font-size: 12px; color: var(--muted); }
 .tabs button.active { background: var(--panel-2); color: var(--text); }
 .paste { display: flex; gap: 6px; margin: 8px 0; }
@@ -110,6 +110,7 @@ label select { display: block; width: 100%; margin-top: 4px; background: var(--b
 .item b { display: block; font-weight: 600; font-size: 13.5px; }
 .item small { display: block; }
 .item.selected { border-color: var(--accent); }
+.attrib { display: block; margin: 6px 2px 0; font-size: 11px; color: var(--muted); }
 .empty { color: var(--muted); text-align: center; padding: 16px 8px; font-size: 13px; }
 .drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 20px 12px; text-align: center; color: var(--muted); cursor: pointer; }
 .drop.over { border-color: var(--accent); color: var(--text); }
@@ -289,6 +290,35 @@ label select { display: block; width: 100%; margin-top: 4px; background: var(--b
   .celTrophy, .celShine, .celRays { animation: none; }
   .celebration.in .celCard { animation: none; opacity: 1; transform: translate(-50%, -50%); }
 }
+
+/* ---- FTP test panel (covers the route view during a test) ---- */
+body.testMode .mapWrap, body.testMode .viewSwitch, body.testMode .markerSwitch, body.testMode .climbBanner { display: none !important; }
+body.testMode .viz { grid-template-columns: 1fr; }
+.testPanel {
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: center; gap: 10px;
+  padding: 18px 22px; background: var(--panel);
+}
+.testPanel[hidden] { display: none; }
+.tpHead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.tpHead b { font-size: 18px; }
+.tpHead span { color: var(--muted); font-size: 14px; }
+.tpMain { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tpMain small { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+.tpMain b { font-size: clamp(34px, 7vw, 60px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+#tpTarget { color: var(--accent); }
+.tpNote { margin: 0; font-size: 15px; color: var(--text); }
+.tpBar { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+#tpBarFill { height: 100%; width: 0; background: var(--accent); transition: width 0.25s linear; }
+.tpLive { font-size: 14px; color: var(--muted); min-height: 1.2em; }
+.tpLive b { color: var(--text); }
+.ftpResult { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.ftpResult[hidden] { display: none; }
+
+/* ---- training zones on the power / heart-rate tiles ---- */
+.tile.zoned { box-shadow: inset 4px 0 0 var(--zc); border-color: color-mix(in srgb, var(--zc) 55%, var(--line)); }
+.tile.zoned b { color: var(--zc); }
+.zoneTag { white-space: nowrap; display: inline-block; font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: 0.3px; padding: 1px 6px; border-radius: 6px; margin-left: 4px; color: #11151a; background: var(--zc, transparent); text-transform: none; }
+.zoneTag:empty { display: none; }
 
 /* ---- dialog ---- */
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; width: min(460px, calc(100vw - 32px)); }

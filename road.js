@@ -192,7 +192,7 @@ export class RoadView {
         this.signs.push({ d: c.start, kind: 'km', side: 1, off: 4.6, left: c.length / unit, grade: c.avg, short: true });
       }
       const atFinish = Math.abs(c.end - r.total) < 60;
-      this.signs.push({ d: Math.min(c.end, r.total - 8), kind: 'summit', side: 1, off: 6, alt: sampleAt(r, c.end).ele, name: atFinish && r.meta?.kind === 'segment' ? r.name : '' });
+      this.signs.push({ d: Math.min(c.end, r.total - 8), kind: 'summit', side: 1, off: 6, alt: sampleAt(r, c.end).ele, name: atFinish && ['segment', 'climb'].includes(r.meta?.kind) ? r.name : '' });
     }
     // plain "distance to go" posts where nothing else stands
     const every = unit * (r.total > 6 * unit ? 0.5 : 0.1);

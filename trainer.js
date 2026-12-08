@@ -14,7 +14,7 @@ const HR_MEASUREMENT = 0x2a37;
 const CRR = 40; // rolling resistance 0.0040 (resolution 0.0001)
 const CW = 51;  // wind resistance coefficient 0.51 kg/m (resolution 0.01)
 
-const OP = { REQUEST_CONTROL: 0x00, RESET: 0x01, START: 0x07, SIM_PARAMS: 0x11, RESPONSE: 0x80 };
+const OP = { REQUEST_CONTROL: 0x00, RESET: 0x01, TARGET_POWER: 0x05, START: 0x07, SIM_PARAMS: 0x11, RESPONSE: 0x80 };
 const RESULT_TEXT = { 2: 'not supported', 3: 'invalid parameter', 4: 'operation failed', 5: 'control not permitted' };
 
 export const bluetoothAvailable = () => typeof navigator !== 'undefined' && !!navigator.bluetooth;
@@ -37,6 +37,12 @@ export function fecFrame(page) {
 export function fecTrackResistance(gradePct) {
   const raw = Math.max(0, Math.min(40000, Math.round((gradePct + 200) * 100)));
   return [0x33, 0xff, 0xff, 0xff, 0xff, raw & 0xff, (raw >> 8) & 0xff, FEC_CRR];
+}
+
+/** FE-C page 49 "Target power" (ERG): watts in 0.25 W units. */
+export function fecTargetPower(watts) {
+  const raw = Math.max(0, Math.min(16000, Math.round(watts * 4)));
+  return [0x31, 0xff, 0xff, 0xff, 0xff, 0xff, raw & 0xff, (raw >> 8) & 0xff];
 }
 
 /** FE-C page 50 "Wind resistance": air drag coefficient, no wind, no drafting. */
@@ -132,6 +138,7 @@ export class SmartTrainer extends BleDevice {
     this._pending = null;
     this._wantedGrade = null;
     this._sentGrade = null;
+    this._sentKey = null;
     this._lastSendAt = 0;
     this._sending = false;
     this._pumpTimer = null;
@@ -237,6 +244,7 @@ export class SmartTrainer extends BleDevice {
     // FE-C has no "request control" step: the trainer follows whoever sends pages.
     this.connected = true;
     this._sentGrade = null;
+    this._sentKey = null;
     this.hasControl = true;
     try { await this._fecSend(fecWindResistance()); } catch { /* optional */ }
     this._emit('status', 'connected');
@@ -269,6 +277,7 @@ export class SmartTrainer extends BleDevice {
     // Power/cadence are flowing now, so count as connected even if control fails.
     this.connected = true;
     this._sentGrade = null;
+    this._sentKey = null;
     this.hasControl = false;
     try {
       await this._takeControl();
@@ -327,14 +336,23 @@ export class SmartTrainer extends BleDevice {
 
   /** Set simulated gradient in percent (e.g. 6.5 for 6.5 %). Throttled to ~1 Hz. */
   setGrade(pct) {
+    this._ergWatts = null; // back to simulation (gradient) mode
     this._wantedGrade = pct;
     this._pump();
   }
 
+  /** ERG mode: the trainer holds this power whatever your cadence (used by the FTP ramp test). */
+  setTargetPower(watts) {
+    this._ergWatts = Math.max(0, Math.min(2000, Math.round(watts)));
+    this._pump();
+  }
+
   async _pump() {
-    if (this._sending || !this.connected || this._wantedGrade == null) return;
-    const g = Math.max(-32768, Math.min(32767, Math.round(this._wantedGrade * 100)));
-    if (g === this._sentGrade && this.hasControl) return;
+    const erg = this._ergWatts != null;
+    if (this._sending || !this.connected || (!erg && this._wantedGrade == null)) return;
+    const g = erg ? 0 : Math.max(-32768, Math.min(32767, Math.round(this._wantedGrade * 100)));
+    const key = erg ? `P${this._ergWatts}` : `G${g}`;
+    if (key === this._sentKey && this.hasControl) return;
     const now = performance.now();
     const wait = Math.max(
       1000 - (now - this._lastSendAt),
@@ -352,10 +370,20 @@ export class SmartTrainer extends BleDevice {
         await this._takeControl();
         this._emit('status', 'connected');
       }
-      if (this.protocol === 'fec') await this._fecSend(fecTrackResistance(g / 100));
-      else await this._command([OP.SIM_PARAMS, 0, 0, g & 0xff, (g >> 8) & 0xff, CRR, CW], 'set grade');
-      this._sentGrade = g;
-      this._emit('grade', g / 100);
+      if (erg) {
+        const w = this._ergWatts;
+        if (this.protocol === 'fec') await this._fecSend(fecTargetPower(w));
+        else await this._command([OP.TARGET_POWER, w & 0xff, (w >> 8) & 0xff], 'set target power');
+        this._sentKey = key;
+        this._sentGrade = null;
+        this._emit('power-target', w);
+      } else {
+        if (this.protocol === 'fec') await this._fecSend(fecTrackResistance(g / 100));
+        else await this._command([OP.SIM_PARAMS, 0, 0, g & 0xff, (g >> 8) & 0xff, CRR, CW], 'set grade');
+        this._sentKey = key;
+        this._sentGrade = g;
+        this._emit('grade', g / 100);
+      }
     } catch (e) {
       if (this.hasControl) this._warn(e.message);
     } finally {
@@ -427,5 +455,12 @@ export class SimulatedTrainer extends EventTarget {
   get sentGrade() { return this.connected ? this.grade : null; }
   async connect() { this.connected = true; this.dispatchEvent(new CustomEvent('status', { detail: 'connected' })); }
   async disconnect() { this.connected = false; this.dispatchEvent(new CustomEvent('status', { detail: 'disconnected' })); }
-  setGrade(pct) { this.grade = Math.round(pct * 100) / 100; }
+  setGrade(pct) { this.grade = Math.round(pct * 100) / 100; this.ergWatts = null; }
+  /** ERG: the simulated rider simply holds the target (use Finish to end a ramp test). */
+  setTargetPower(watts) {
+    this.ergWatts = Math.round(watts);
+    this.power = this.ergWatts;
+    this.grade = 0;
+    this.dispatchEvent(new CustomEvent('erg', { detail: this.ergWatts }));
+  }
 }

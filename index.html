@@ -39,7 +39,9 @@
           <button role="tab" data-tab="segments" class="active">Starred segments</button>
           <button role="tab" data-tab="routes">Routes</button>
           <button role="tab" data-tab="activities">Activities</button>
+          <button role="tab" data-tab="climbs">Famous climbs</button>
           <button role="tab" data-tab="gpx">GPX file</button>
+          <button role="tab" data-tab="tests">FTP test</button>
         </div>
         <form class="paste" id="linkForm">
           <input id="linkInput" placeholder="…or paste a Strava segment / route / activity link" autocomplete="off">
@@ -93,6 +95,8 @@
         </div>
         <label>Max heart rate (bpm)<input type="number" id="setMaxHr" min="100" max="230" step="1" inputmode="numeric" placeholder="e.g. 185 · empty = off"></label>
         <small class="hint">A pulsing heart warns you while you ride above it.</small>
+        <label>FTP (W)<input type="number" id="setFtp" min="50" max="600" step="1" inputmode="numeric" placeholder="e.g. 250 · or take the FTP test"></label>
+        <small class="hint">Colours power by training zone. Don't know it? Choose what to ride → <b>FTP test</b>.</small>
         <label class="rangeLabel">Trainer difficulty <output id="diffOut"></output>
           <input type="range" id="setDiff" min="0" max="100" step="5">
         </label>
@@ -134,12 +138,12 @@
       <div class="progress"><div id="progressBar"></div></div>
 
       <div class="dash">
-        <div class="tile big"><span>Power</span><b id="mPower">–</b><small>W · avg <span id="mAvgPower">–</span></small></div>
+        <div class="tile big" id="tPower"><span>Power <em id="mPowerZone" class="zoneTag"></em></span><b id="mPower">–</b><small>W · avg <span id="mAvgPower">–</span></small></div>
         <div class="tile big gradeTile"><span>Gradient</span><b id="mGrade">–</b><small>trainer <span id="mTrainerGrade">–</span> · <span id="mAheadLabel">next 500 m</span> <span id="mAhead">–</span></small></div>
         <div id="ghostTiles" class="ghostTiles"></div>
         <div class="tile"><span>Speed</span><b id="mSpeed">–</b><small id="mSpeedUnit">km/h</small></div>
         <div class="tile"><span>Cadence</span><b id="mCad">–</b><small>rpm</small></div>
-        <div class="tile"><span>Heart rate</span><b id="mHr">–</b><small>bpm</small></div>
+        <div class="tile" id="tHr"><span>Heart rate <em id="mHrZone" class="zoneTag"></em></span><b id="mHr">–</b><small>bpm</small></div>
         <div class="tile"><span>Distance</span><b id="mDist">–</b><small id="mRemain">–</small></div>
         <div class="tile"><span>Climbed</span><b id="mClimb">–</b><small id="mClimbOf">–</small></div>
         <div class="tile"><span>Time</span><b id="mTime">0:00</b><small id="mEta">–</small></div>
@@ -158,6 +162,16 @@
           <div id="hrAlert" class="hrAlert" hidden role="alert">
             <svg class="hrHeart" viewBox="0 0 32 30" aria-hidden="true"><path d="M16 29 C6 21 1 15.5 1 9.5 A7.8 7.8 0 0 1 16 5.8 A7.8 7.8 0 0 1 31 9.5 C31 15.5 26 21 16 29Z"/><path class="hrShine" d="M7.5 7.2 a4 4 0 0 1 4.2 -1.2" fill="none"/></svg>
             <div class="hrText"><b id="hrNow">–</b><small>bpm · max <span id="hrMax">–</span></small></div>
+          </div>
+          <div id="testPanel" class="testPanel" hidden>
+            <div class="tpHead"><b id="tpTitle">FTP test</b><span id="tpStep"></span></div>
+            <div class="tpMain">
+              <div><small id="tpTargetLabel">Target</small><b id="tpTarget">–</b></div>
+              <div><small>Step ends in</small><b id="tpLeft">–</b></div>
+            </div>
+            <p id="tpNote" class="tpNote"></p>
+            <div class="tpBar"><div id="tpBarFill"></div></div>
+            <div id="tpLive" class="tpLive"></div>
           </div>
           <div id="countdown" class="countdown" hidden aria-live="assertive">
             <div id="cdNum" class="cdNum">10</div>
@@ -188,6 +202,10 @@
     <form method="dialog" id="saveForm">
       <h2>Ride complete</h2>
       <p id="saveSummary" class="meta"></p>
+      <div id="ftpResult" class="note ok ftpResult" hidden>
+        <span id="ftpResultText"></span>
+        <button type="button" id="btnUseFtp" class="primary">Use as my FTP</button>
+      </div>
       <label>Activity name<input id="saveName" required></label>
       <label>Description<textarea id="saveDesc" rows="2"></textarea></label>
       <label class="check"><input type="checkbox" id="saveGps" checked> Include the route's GPS track (shows the map on Strava)</label>
