@@ -149,9 +149,27 @@ export class SmartTrainer extends BleDevice {
 
   get protocolLabel() { return this.protocol === 'fec' ? 'FE-C' : this.protocol === 'ftms' ? 'FTMS' : ''; }
 
+  /** Open the Bluetooth link, retrying: trainers often refuse the first attempt right after waking up. */
+  async _gattConnect(attempts = 3) {
+    let lastErr;
+    for (let i = 1; i <= attempts; i++) {
+      try {
+        return await this.device.gatt.connect();
+      } catch (e) {
+        lastErr = e;
+        if (i < attempts) {
+          this._emit('status', `connecting… (try ${i + 1}/${attempts})`);
+          try { this.device.gatt.disconnect(); } catch { /* ignore */ }
+          await new Promise((r) => setTimeout(r, 1500 * i));
+        }
+      }
+    }
+    throw lastErr;
+  }
+
   async _setup() {
     this._emit('status', 'connecting…');
-    const server = await this.device.gatt.connect();
+    const server = await this._gattConnect();
     let ftms = null;
     if (this.mode !== 'fec') {
       try { ftms = await server.getPrimaryService(FTMS); } catch { /* not offered */ }

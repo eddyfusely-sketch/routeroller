@@ -26,12 +26,12 @@ const readJSON = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}
 const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
 
 let toastTimer;
-function toast(msg, isError = false) {
+function toast(msg, isError = false, ms = isError ? 6000 : 3000) {
   const t = $('#toast');
   t.textContent = msg;
   t.className = `show${isError ? ' err' : ''}`;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = ''; }, isError ? 6000 : 3000);
+  toastTimer = setTimeout(() => { t.className = ''; }, ms);
 }
 
 // ---------- state ----------
@@ -490,10 +490,16 @@ async function toggleDevice(dev, el) {
   } catch (e) {
     const cancelled = e.name === 'NotFoundError' && /cancel/i.test(e.message);
     if (!cancelled) {
-      const hint = /adapter|permission|blocked|globally disabled/i.test(e.message)
-        ? ' — check that Bluetooth is on and that Chrome is allowed under System Settings → Privacy & Security → Bluetooth.'
-        : '';
-      toast(`Couldn't connect: ${e.message}${hint}`, true);
+      const linkFailed = e.name === 'NetworkError' || /unknown reason|unidentified|unknown error|connection failed|gatt/i.test(e.message);
+      if (linkFailed && dev === state.trainer) {
+        toast("Couldn't open a Bluetooth link to the trainer. It's probably still connected elsewhere: close Zwift, Zwift Companion, Tacx Training and Garmin apps (also on your phone), "
+          + 'remove the trainer from the system Bluetooth settings if it\'s listed there, unplug the trainer for 10 seconds, then press Connect again.', true, 15000);
+      } else {
+        const hint = /adapter|permission|blocked|globally disabled/i.test(e.message)
+          ? ' — check that Bluetooth is on and that Chrome is allowed under System Settings → Privacy & Security → Bluetooth.'
+          : '';
+        toast(`Couldn't connect: ${e.message}${hint}`, true);
+      }
     }
     el.classList.remove('busy');
     el.querySelector('.devStatus').textContent = 'not connected';
