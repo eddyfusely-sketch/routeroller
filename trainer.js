@@ -2,9 +2,11 @@
 // Tacx "FE-C over Bluetooth" for Tacx trainers without FTMS. Plus a heart-rate
 // strap and a keyboard-driven simulator for testing.
 
-const FTMS = 0x1826;
-const INDOOR_BIKE_DATA = 0x2ad2;
-const CONTROL_POINT = 0x2ad9;
+// Full 128-bit UUID strings: Bluefy (iPad) can't parse the short numeric form in some places.
+const uuid16 = (n) => `0000${n.toString(16).padStart(4, '0')}-0000-1000-8000-00805f9b34fb`;
+const FTMS = uuid16(0x1826);
+const INDOOR_BIKE_DATA = uuid16(0x2ad2);
+const CONTROL_POINT = uuid16(0x2ad9);
 const HR_SERVICE = 0x180d;
 const HR_MEASUREMENT = 0x2a37;
 
@@ -141,18 +143,23 @@ export class SmartTrainer extends BleDevice {
     // Some browsers (e.g. Bluefy on iPad) reject certain search options before showing the
     // device list. Try the richest search first, then simpler ones, ending with the plain
     // FTMS search that works everywhere.
+    const all = { acceptAllDevices: true, optionalServices: [FTMS, TACX_FEC] };
     const searches = {
       auto: [
         { filters: [{ services: [FTMS] }, { services: [TACX_FEC] }], optionalServices: [FTMS, TACX_FEC] },
-        { filters: [{ services: [FTMS] }], optionalServices: [TACX_FEC] },
-        { filters: [{ services: [FTMS] }] },
+        all, // if the browser won't take the search above, list everything nearby instead
+        { filters: [{ services: [0x1826] }] }, // last resort: the original, simplest search
       ],
-      ftms: [{ filters: [{ services: [FTMS] }] }],
+      ftms: [
+        { filters: [{ services: [FTMS] }] },
+        { filters: [{ services: [0x1826] }] },
+      ],
       fec: [
         { filters: [{ services: [TACX_FEC] }], optionalServices: [FTMS] },
         { filters: [{ namePrefix: 'Tacx' }], optionalServices: [TACX_FEC, FTMS] },
-        { acceptAllDevices: true, optionalServices: [TACX_FEC, FTMS] },
+        all,
       ],
+      all: [all],
     }[mode] || [{ filters: [{ services: [FTMS] }] }];
     let lastErr;
     this.device = null;
