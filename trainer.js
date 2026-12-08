@@ -138,9 +138,39 @@ export class SmartTrainer extends BleDevice {
   /** mode: 'auto' (FTMS, else Tacx FE-C), 'ftms' or 'fec'. */
   async connect(mode = 'auto') {
     this.mode = mode;
-    const tacx = [{ services: [TACX_FEC] }, { namePrefix: 'Tacx' }];
-    const filters = mode === 'ftms' ? [{ services: [FTMS] }] : mode === 'fec' ? tacx : [{ services: [FTMS] }, ...tacx];
-    this.device = await navigator.bluetooth.requestDevice({ filters, optionalServices: [FTMS, TACX_FEC] });
+    // Some browsers (e.g. Bluefy on iPad) reject certain search options before showing the
+    // device list. Try the richest search first, then simpler ones, ending with the plain
+    // FTMS search that works everywhere.
+    const searches = {
+      auto: [
+        { filters: [{ services: [FTMS] }, { services: [TACX_FEC] }], optionalServices: [FTMS, TACX_FEC] },
+        { filters: [{ services: [FTMS] }], optionalServices: [TACX_FEC] },
+        { filters: [{ services: [FTMS] }] },
+      ],
+      ftms: [{ filters: [{ services: [FTMS] }] }],
+      fec: [
+        { filters: [{ services: [TACX_FEC] }], optionalServices: [FTMS] },
+        { filters: [{ namePrefix: 'Tacx' }], optionalServices: [TACX_FEC, FTMS] },
+        { acceptAllDevices: true, optionalServices: [TACX_FEC, FTMS] },
+      ],
+    }[mode] || [{ filters: [{ services: [FTMS] }] }];
+    let lastErr;
+    this.device = null;
+    for (const options of searches) {
+      try {
+        this.device = await navigator.bluetooth.requestDevice(options);
+        break;
+      } catch (e) {
+        // NotFoundError = the list was shown and you cancelled / nothing found: stop here.
+        if (e.name === 'NotFoundError') throw e;
+        lastErr = e; // the browser refused this search itself: try the next, simpler one
+      }
+    }
+    if (!this.device) {
+      const err = new Error(`the browser couldn't open the device list (${lastErr?.name || 'Error'}: ${lastErr?.message || 'unknown'})`);
+      err.name = 'SearchError';
+      throw err;
+    }
     this.name = this.device.name || 'Smart trainer';
     this._manualDisconnect = false;
     this.device.addEventListener('gattserverdisconnected', () => this._onDisconnect());

@@ -490,8 +490,10 @@ async function toggleDevice(dev, el) {
   } catch (e) {
     const cancelled = e.name === 'NotFoundError' && /cancel/i.test(e.message);
     if (!cancelled) {
-      const linkFailed = e.name === 'NetworkError' || /unknown reason|unidentified|unknown error|connection failed|gatt/i.test(e.message);
-      if (linkFailed && dev === state.trainer) {
+      const linkFailed = e.name === 'NetworkError' || /unknown reason|unknown error|connection failed|gatt/i.test(e.message);
+      if (e.name === 'SearchError') {
+        toast(`Couldn't show the device list: ${e.message}. Set Trainer protocol to Auto, update the browser (Chrome or Bluefy), and try again. If it keeps happening, send this message to whoever set up RouteRoller.`, true, 20000);
+      } else if (linkFailed && dev === state.trainer) {
         toast("Couldn't open a Bluetooth link to the trainer. It's probably still connected elsewhere: close Zwift, Zwift Companion, Tacx Training and Garmin apps (also on your phone), "
           + 'remove the trainer from the system Bluetooth settings if it\'s listed there, unplug the trainer for 10 seconds, then press Connect again.', true, 15000);
       } else {
