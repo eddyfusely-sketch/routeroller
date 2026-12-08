@@ -366,3 +366,5 @@ dialog form { position: relative; }
 .profileWrap.narrow .climbBanner { right: 8px; top: 42px; }
 .profileWrap.narrow.withClimbs #profile, .profileWrap.narrow.withClimbs #road, .profileWrap.narrow.withClimbs #road3d { top: 98px; height: calc(100% - 98px); }
 .profileWrap.narrow.withClimbs .hrAlert { top: 108px; }
+.r3dCam { position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; color: #fff; background: rgba(15, 18, 22, 0.78); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; z-index: 1; }
+.r3dCam:hover { background: rgba(40, 46, 54, 0.9); }

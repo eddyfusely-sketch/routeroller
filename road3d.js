@@ -25,12 +25,14 @@ const QUALITY = {
   high:   { coarse: 600000, fine: 2.5, zone: 26, fineBudget: 300000, farSp: 110, farR: 26000, farTiles: 36, detailTiles: 49, trees: 22000, rocks: 3000, houses: 260, shadows: 2048, pr: 1.25, treeDist: 3200, fogFar: 32000, weatherN: 1600, roadStep: 2 },
 };
 const LEVELS = ['low', 'medium', 'high'];
+const CAM_ORDER = [['standard', 'Chase'], ['low', 'Low'], ['high', 'High'], ['drone', 'Drone']];
 const AUTO_KEY = 'rr.3dAutoLevel';
 
 const CAMS = {
   low: { back: 3.6, up: 1.1, look: 12 },
   standard: { back: 6.5, up: 2.4, look: 9 },
   high: { back: 16, up: 8, look: 8 },
+  drone: { back: 34, up: 20, look: 6 },
 };
 // light: sun height/direction, colours, and how the sky looks
 const LIGHTS = {
@@ -88,6 +90,7 @@ export class Road3DView {
     this.opts = { camera: 'standard', light: 'auto', detail: 'auto' };
     this.weather = null;
     this.onUnavailable = null; // callback(message) when 3D can't run on this device
+    this.onCamera = null;      // callback(camera) when the on-screen camera button is used
     this.world = null;         // everything built for the current route
     this.buildId = 0;
     this.renderer = null;
@@ -119,9 +122,14 @@ export class Road3DView {
   setPosition(d, v = 0, cadence = 0) { this.live = { d, v, cadence, at: performance.now() }; this.requestRender(); }
   setGhosts(list) { this.ghosts = list || []; this.requestRender(); }
   setAnimating(on) { this.animating = on; this.requestRender(); }
+  updateCamBtn() {
+    const name = (CAM_ORDER.find(([k]) => k === this.opts.camera) || CAM_ORDER[0])[1];
+    this.camBtn.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2" y="7" width="14" height="11" rx="2"/><path d="M16 11l6-3v9l-6-3z"/></svg> ${name}`;
+  }
   setOptions(o) {
     const detailBefore = this.opts.detail;
     Object.assign(this.opts, o);
+    this.updateCamBtn();
     if (o.detail && o.detail !== detailBefore && this.world) { this.disposeWorld(); if (this.active) this.ensureBuilt(); }
     if (this.world) this.applyLight();
     this.requestRender();
@@ -136,6 +144,18 @@ export class Road3DView {
     const el = (cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; this.wrap.appendChild(d); return d; };
     this.hudL = el('r3dHud r3dLeft', '<b>–</b><small>–</small>');
     this.hudR = el('r3dHud r3dRight', '<b>–</b><small>–</small>');
+    // on-screen camera button: Chase → Low → High → Drone
+    this.camBtn = document.createElement('button');
+    this.camBtn.type = 'button'; this.camBtn.className = 'r3dCam';
+    this.camBtn.title = 'Change the camera';
+    this.camBtn.addEventListener('click', () => {
+      const i = CAM_ORDER.findIndex(([k]) => k === (this.opts.camera in CAMS ? this.opts.camera : 'standard'));
+      const next = CAM_ORDER[(i + 1) % CAM_ORDER.length][0];
+      this.setOptions({ camera: next });
+      this.onCamera?.(next);
+    });
+    this.wrap.appendChild(this.camBtn);
+    this.updateCamBtn();
     this.msg = el('r3dMsg', '<span></span><div class="r3dBar"><i></i></div>');
     this.msg.hidden = true;
     this.labelEls = [];

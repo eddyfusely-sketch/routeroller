@@ -137,6 +137,13 @@ const elevation = new ElevationProfile($('#profile'), $('#profileTip'));
 const road = new RoadView($('#road'));
 // Real-terrain 3D view: only downloads and builds anything once you switch to it.
 const road3d = new Road3DView($('#road3d'));
+// the camera button inside the 3D view changes the same Camera setting as panel 4
+road3d.onCamera = (cam) => {
+  settings.road = { ...roadSettings(), cam };
+  saveSettings();
+  $('#setCam').value = cam;
+  applyRoadOptions();
+};
 road3d.onUnavailable = (msg) => {
   toast(msg, true);
   settings.view = 'road';
