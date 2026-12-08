@@ -364,26 +364,37 @@ export class RoadView {
       const quad = (o1, o2, colr) => {
         const a1 = edge(pA, nA, o1, eA), a2 = edge(pA, nA, o2, eA), b2 = edge(pB, nB, o2, eB), b1 = edge(pB, nB, o1, eB);
         if (a1.z < 0.3 || a2.z < 0.3 || b1.z < 0.3 || b2.z < 0.3) return; // behind the camera
+        // Ground seen from underneath (the next switchback's verge reaching over the camera)
+        // can't happen on a real hillside, so skip it instead of painting a green ceiling.
+        const area = (a2.x - a1.x) * (b2.y - a1.y) - (b2.x - a1.x) * (a2.y - a1.y) + (b2.x - a1.x) * (b1.y - a1.y) - (b1.x - a1.x) * (b2.y - a1.y);
+        if (area > 0.5) return;
         ctx.fillStyle = colr; ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.lineTo(b1.x, b1.y); ctx.closePath(); ctx.fill();
       };
       const zone = ZONES[zoneFor(this.ele(dA))];
       // Road above you (e.g. the next switchback): draw the mountainside under it, so it
       // sits on a slope instead of floating in the sky.
-      if (Math.max(eA, eB) > base + 1.5) {
+      const raised = Math.max(eA, eB) > base + 1.5;
+      const bank = ROAD_HALF + 3; // a raised road sits on a slope that starts just beyond the asphalt
+      if (raised) {
         const foot = base - 3;
         const wall = (pts, colr) => {
           const q = pts.map(([p, nrm, off, wy]) => edge(p, nrm, off, wy));
-          if (q.some((v) => v.z < 0.3)) return;
+          // A bank right next to the camera would fill the screen: fade it out as it gets close.
+          const alpha = Math.min(1, (Math.min(...q.map((v) => v.z)) - 8) / 35);
+          if (alpha <= 0.04) return;
+          ctx.globalAlpha = alpha;
           ctx.fillStyle = colr; ctx.beginPath(); ctx.moveTo(q[0].x, q[0].y);
           for (let i = 1; i < q.length; i++) ctx.lineTo(q[i].x, q[i].y);
           ctx.closePath(); ctx.fill();
+          ctx.globalAlpha = 1;
         };
         const hill = mix('#4f6f3a', Math.min(1, fog + 0.08));
-        wall([[pA, nA, -20, eA], [pA, nA, 20, eA], [pA, nA, 20, foot], [pA, nA, -20, foot]], hill);                     // facing you
-        wall([[pA, nA, -20, eA], [pB, nB, -20, eB], [pB, nB, -20, foot], [pA, nA, -20, foot]], mix('#46653a', fog));  // left flank
-        wall([[pA, nA, 20, eA], [pB, nB, 20, eB], [pB, nB, 20, foot], [pA, nA, 20, foot]], mix('#46653a', fog));      // right flank
+        wall([[pA, nA, -bank, eA], [pA, nA, bank, eA], [pA, nA, bank, foot], [pA, nA, -bank, foot]], hill);                     // facing you
+        wall([[pA, nA, -bank, eA], [pB, nB, -bank, eB], [pB, nB, -bank, foot], [pA, nA, -bank, foot]], mix('#46653a', fog));  // left flank
+        wall([[pA, nA, bank, eA], [pB, nB, bank, eB], [pB, nB, bank, foot], [pA, nA, bank, foot]], mix('#46653a', fog));      // right flank
       }
-      quad(-20, 20, mix(zone.ground[band], fog)); // verge on both sides
+      const verge = raised ? bank : 20;
+      quad(-verge, verge, mix(zone.ground[band], fog)); // verge on both sides (narrow on a raised road, so no shelf hangs in the air)
       quad(-ROAD_HALF - 1, ROAD_HALF + 1, mix(band ? '#a38c66' : '#9a8460', fog));
       const g = this.grade(dA);
       const kerb = Math.floor(dA / (SEG * 2)) % 2 ? gradeColor(g) : '#f1f1f1';
