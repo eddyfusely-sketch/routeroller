@@ -98,6 +98,22 @@
         </label>
         <small class="hint">Scales the gradient sent to the trainer (like Zwift's setting; 50% is common). Your virtual speed always uses the real gradient.</small>
         <label class="check"><input type="checkbox" id="setDescents"> Simulate descents (negative gradients)</label>
+
+        <div class="subhead">Road view</div>
+        <label class="rangeLabel">Hill exaggeration <output id="exOut">1.4×</output>
+          <input type="range" id="setEx" min="1" max="2" step="0.1">
+        </label>
+        <small class="hint">Makes climbs look as steep as they feel. Resistance always uses the real gradient.</small>
+        <div class="grid2">
+          <label>Camera
+            <select id="setCam"><option value="low">Low</option><option value="standard">Standard</option><option value="high">High</option></select>
+          </label>
+          <label>Light
+            <select id="setLight"><option value="auto">Match my clock</option><option value="dawn">Dawn</option><option value="day">Day</option><option value="evening">Evening</option><option value="night">Night</option></select>
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="setWeather"> Real weather at the route</label>
+        <small class="hint">Sends the route's approximate location to open-meteo.com to fetch the current weather.</small>
       </section>
     </aside>
 

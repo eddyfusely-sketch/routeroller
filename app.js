@@ -131,6 +131,40 @@ function drawRouteOnMap(route) {
 // Two views share the same data: the elevation profile (full route / follow) and the road-ahead view.
 const elevation = new ElevationProfile($('#profile'), $('#profileTip'));
 const road = new RoadView($('#road'));
+
+// ---------- road view options + real weather ----------
+const roadSettings = () => Object.assign({ ex: 1.4, cam: 'standard', light: 'auto', weather: false }, settings.road || {});
+const weatherCache = new Map();
+
+/** Current weather at the route (open-meteo.com, no key needed), only if you switched it on. */
+async function refreshWeather() {
+  const rs = roadSettings(), route = state.route;
+  if (!rs.weather || !route) { road.setWeather?.(null); return; }
+  const mid = Math.floor(route.lat.length / 2);
+  const lat = route.lat[mid].toFixed(2), lon = route.lon[mid].toFixed(2); // ~1 km precision is plenty
+  const key = `${lat},${lon}`;
+  const cached = weatherCache.get(key);
+  if (cached && Date.now() - cached.at < 30 * 60 * 1000) { road.setWeather?.(cached.w); return; }
+  try {
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=cloud_cover,precipitation,weather_code,visibility`);
+    const c = (await res.json()).current;
+    const code = c.weather_code;
+    const snow = (code >= 71 && code <= 77) || code === 85 || code === 86;
+    const rain = !snow && (c.precipitation > 0.05 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);
+    const w = { cloud: (c.cloud_cover ?? 30) / 100, rain, snow, fog: code === 45 || code === 48 || (c.visibility ?? 99999) < 1500, code };
+    weatherCache.set(key, { at: Date.now(), w });
+    if (state.route === route) road.setWeather?.(w);
+  } catch {
+    road.setWeather?.(null);
+    toast("Couldn't fetch the weather right now — showing a clear day instead.", true);
+  }
+}
+
+function applyRoadOptions() {
+  const rs = roadSettings();
+  road.setOptions?.({ exaggeration: rs.ex, camera: rs.cam, light: rs.light }); // ?. = tolerate an older cached road.js
+  $('#exOut').textContent = `${rs.ex.toFixed(1)}×`;
+}
 const views = [elevation, road];
 const profile = {
   setRoute: (r) => views.forEach((v) => v.setRoute(r)),
@@ -343,6 +377,7 @@ function loadRoute(route, alreadyConfirmed = false) {
   renderRouteMeta();
   drawRouteOnMap(route);
   profile.setRoute(route);
+  refreshWeather();
 
   // Ghost from a recorded ride (Strava activity or timestamped GPX)
   state.slots = [];
@@ -575,6 +610,19 @@ function bindSettings() {
       refreshGhosts();
     }
   };
+  // Road view settings
+  const rs = roadSettings();
+  const saveRoad = (patch) => { settings.road = { ...roadSettings(), ...patch }; saveSettings(); applyRoadOptions(); };
+  $('#setEx').value = rs.ex;
+  $('#setCam').value = rs.cam;
+  $('#setLight').value = rs.light;
+  $('#setWeather').checked = rs.weather;
+  $('#setEx').addEventListener('input', (e) => saveRoad({ ex: +e.target.value }));
+  $('#setCam').addEventListener('change', (e) => saveRoad({ cam: e.target.value }));
+  $('#setLight').addEventListener('change', (e) => saveRoad({ light: e.target.value }));
+  $('#setWeather').addEventListener('change', (e) => { saveRoad({ weather: e.target.checked }); refreshWeather(); });
+  applyRoadOptions();
+
   const proto = $('#setProto');
   proto.value = settings.trainerProtocol || 'auto';
   proto.addEventListener('change', () => {
