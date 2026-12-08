@@ -148,8 +148,8 @@ label select { display: block; width: 100%; margin-top: 4px; background: var(--b
 
 .viz { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; flex: 1; min-height: 260px; }
 .profileWrap, .mapWrap { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; min-height: 240px; }
-#profile, #road { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#road[hidden], #profile[hidden] { display: none; }
+#profile, #road, #road3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#road[hidden], #profile[hidden], #road3d[hidden] { display: none; }
 .panelTools { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; z-index: 2; }
 .viewSwitch { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(15, 18, 22, 0.82); border: 1px solid var(--line); z-index: 2; }
 .viewSwitch button { border: none; background: transparent; border-radius: 999px; font-size: 11.5px; padding: 3px 10px; color: var(--muted); }
@@ -181,7 +181,7 @@ label select { display: block; width: 100%; margin-top: 4px; background: var(--b
 .result.behind { color: var(--bad); }
 
 /* ---- next-climb banner ---- */
-.profileWrap.withClimbs #profile, .profileWrap.withClimbs #road { top: 64px; height: calc(100% - 64px); }
+.profileWrap.withClimbs #profile, .profileWrap.withClimbs #road, .profileWrap.withClimbs #road3d { top: 64px; height: calc(100% - 64px); }
 .climbBanner {
   position: absolute; left: 8px; right: 300px; top: 8px; height: 50px;
   display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center;
@@ -206,11 +206,11 @@ label select { display: block; width: 100%; margin-top: 4px; background: var(--b
 @media (prefers-reduced-motion: reduce) { .climbBanner { animation: none !important; } }
 @media (max-width: 640px) {
   .climbBanner { right: 8px; top: 42px; }
-  .profileWrap.withClimbs #profile, .profileWrap.withClimbs #road { top: 98px; height: calc(100% - 98px); }
+  .profileWrap.withClimbs #profile, .profileWrap.withClimbs #road, .profileWrap.withClimbs #road3d { top: 98px; height: calc(100% - 98px); }
 }
-.profileWrap:has(#road:not([hidden])) { min-height: 320px; }
+.profileWrap:has(#road:not([hidden])), .profileWrap:has(#road3d:not([hidden])) { min-height: 320px; }
 /* road view without a climb banner: keep a slim strip for the view switch so it doesn't cover the speed box */
-.profileWrap:not(.withClimbs) #road { top: 40px; height: calc(100% - 40px); }
+.profileWrap:not(.withClimbs) #road, .profileWrap:not(.withClimbs) #road3d { top: 40px; height: calc(100% - 40px); }
 
 /* ---- start countdown (over the profile / road) ---- */
 .countdown {
@@ -241,10 +241,10 @@ label select { display: block; width: 100%; margin-top: 4px; background: var(--b
 }
 .hrAlert[hidden] { display: none; }
 .profileWrap.withClimbs .hrAlert { top: 76px; }
-.profileWrap:has(#road:not([hidden])) .hrAlert { top: auto; bottom: 14px; left: 12px; }
+.profileWrap:has(#road:not([hidden])) .hrAlert, .profileWrap:has(#road3d:not([hidden])) .hrAlert { top: auto; bottom: 14px; left: 12px; }
 @media (max-width: 640px) {
   .profileWrap.withClimbs .hrAlert { top: 108px; }
-  .profileWrap:has(#road:not([hidden])) .hrAlert { top: auto; }
+  .profileWrap:has(#road:not([hidden])) .hrAlert, .profileWrap:has(#road3d:not([hidden])) .hrAlert { top: auto; }
 }
 .hrHeart { width: 40px; height: 38px; flex: none; overflow: visible; animation: hrBeat var(--beat, 0.33s) ease-in-out infinite; transform-origin: 50% 55%; }
 .hrHeart path:first-child { fill: #ff4d63; filter: drop-shadow(0 0 6px rgba(255, 77, 99, 0.75)); }
@@ -345,3 +345,24 @@ dialog form { position: relative; }
   .brand small { display: none; }
   .tile.big b { font-size: 34px; }
 }
+
+/* ---- 3D road view ---- */
+#road3d { overflow: hidden; }
+#road3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.r3dHud { position: absolute; top: 10px; padding: 7px 12px 8px; background: rgba(15, 18, 22, 0.72); border-radius: 10px; pointer-events: none; min-width: 92px; }
+.r3dHud b { display: block; font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.r3dHud small { display: block; color: #c9d1db; font-size: 12px; margin-top: 2px; white-space: nowrap; }
+.r3dLeft { left: 10px; border-left: 4px solid #3ecf8e; }
+.r3dRight { right: 10px; text-align: right; }
+.r3dMsg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #12161b; color: #dfe5ec; font-size: 14px; z-index: 2; }
+.r3dMsg[hidden] { display: none; }
+.r3dBar { width: 220px; height: 6px; background: #2a3038; border-radius: 3px; overflow: hidden; }
+.r3dBar[hidden] { display: none; }
+.r3dBar i { display: block; height: 100%; width: 0; background: #fc6a2a; transition: width 0.2s; }
+.r3dLabel { position: absolute; transform: translate(-50%, -100%); padding: 2px 7px; font-size: 12px; font-weight: 700; color: #fff; background: rgba(15, 18, 22, 0.78); border: 1.5px solid #b388ff; border-radius: 999px; white-space: nowrap; pointer-events: none; }
+.r3dLabel[hidden] { display: none; }
+
+/* narrow profile panel (e.g. iPad with the setup panel open): climb banner goes below the view buttons */
+.profileWrap.narrow .climbBanner { right: 8px; top: 42px; }
+.profileWrap.narrow.withClimbs #profile, .profileWrap.narrow.withClimbs #road, .profileWrap.narrow.withClimbs #road3d { top: 98px; height: calc(100% - 98px); }
+.profileWrap.narrow.withClimbs .hrAlert { top: 108px; }

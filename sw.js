@@ -1,9 +1,9 @@
 // Offline support: app files are served network-first (so updates show up
 // immediately) with a cached copy as fallback. Strava and map tiles are never cached.
-const CACHE = 'routeroller-v21';
+const CACHE = 'routeroller-v22';
 const APP_FILES = [
   './', 'index.html', 'help.html', 'manifest.webmanifest', 'style.css',
-  'app.js', 'strava.js', 'route.js', 'trainer.js', 'physics.js', 'recorder.js', 'profile.js', 'ghost.js', 'fit.js', 'units.js', 'road.js', 'celebration.js', 'zones.js', 'ftptest.js', 'climbs.json',
+  'app.js', 'strava.js', 'route.js', 'trainer.js', 'physics.js', 'recorder.js', 'profile.js', 'ghost.js', 'fit.js', 'units.js', 'road.js', 'road3d.js', 'celebration.js', 'zones.js', 'ftptest.js', 'climbs.json',
   'icon-192.png', 'icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js',
@@ -24,7 +24,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
-  const isApp = url.origin === location.origin || url.hostname === 'cdnjs.cloudflare.com';
+  const isApp = url.origin === location.origin || url.hostname === 'cdnjs.cloudflare.com' || url.hostname === 'cdn.jsdelivr.net';
   if (!isApp || url.search.includes('code=')) return; // leave Strava, tiles and OAuth redirects alone
   e.respondWith(
     fetch(e.request)

@@ -9,6 +9,7 @@ import * as U from './units.js';
 const { dist, shortDist, elev } = U;
 import { ElevationProfile } from './profile.js';
 import { RoadView } from './road.js';
+import { Road3DView } from './road3d.js';
 import { celebrate } from './celebration.js';
 import { powerZone, hrZone } from './zones.js';
 import { FtpTest } from './ftptest.js';
@@ -134,20 +135,29 @@ function drawRouteOnMap(route) {
 // Two views share the same data: the elevation profile (full route / follow) and the road-ahead view.
 const elevation = new ElevationProfile($('#profile'), $('#profileTip'));
 const road = new RoadView($('#road'));
+// Real-terrain 3D view: only downloads and builds anything once you switch to it.
+const road3d = new Road3DView($('#road3d'));
+road3d.onUnavailable = (msg) => {
+  toast(msg, true);
+  settings.view = 'road';
+  saveSettings();
+  applyView();
+};
 
 // ---------- road view options + real weather ----------
-const roadSettings = () => Object.assign({ ex: 1.4, cam: 'standard', light: 'auto', weather: false }, settings.road || {});
+const roadSettings = () => Object.assign({ ex: 1.4, cam: 'standard', light: 'auto', weather: false, d3: 'auto' }, settings.road || {});
+const setRoadWeather = (w) => { road.setWeather?.(w); road3d.setWeather(w); };
 const weatherCache = new Map();
 
 /** Current weather at the route (open-meteo.com, no key needed), only if you switched it on. */
 async function refreshWeather() {
   const rs = roadSettings(), route = state.route;
-  if (!rs.weather || !route) { road.setWeather?.(null); return; }
+  if (!rs.weather || !route) { setRoadWeather(null); return; }
   const mid = Math.floor(route.lat.length / 2);
   const lat = route.lat[mid].toFixed(2), lon = route.lon[mid].toFixed(2); // ~1 km precision is plenty
   const key = `${lat},${lon}`;
   const cached = weatherCache.get(key);
-  if (cached && Date.now() - cached.at < 30 * 60 * 1000) { road.setWeather?.(cached.w); return; }
+  if (cached && Date.now() - cached.at < 30 * 60 * 1000) { setRoadWeather(cached.w); return; }
   try {
     const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=cloud_cover,precipitation,weather_code,visibility`);
     const c = (await res.json()).current;
@@ -156,9 +166,9 @@ async function refreshWeather() {
     const rain = !snow && (c.precipitation > 0.05 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95);
     const w = { cloud: (c.cloud_cover ?? 30) / 100, rain, snow, fog: code === 45 || code === 48 || (c.visibility ?? 99999) < 1500, code };
     weatherCache.set(key, { at: Date.now(), w });
-    if (state.route === route) road.setWeather?.(w);
+    if (state.route === route) setRoadWeather(w);
   } catch {
-    road.setWeather?.(null);
+    setRoadWeather(null);
     toast("Couldn't fetch the weather right now — showing a clear day instead.", true);
   }
 }
@@ -166,9 +176,13 @@ async function refreshWeather() {
 function applyRoadOptions() {
   const rs = roadSettings();
   road.setOptions?.({ exaggeration: rs.ex, camera: rs.cam, light: rs.light }); // ?. = tolerate an older cached road.js
+  road3d.setOptions({ camera: rs.cam, light: rs.light, detail: rs.d3 });
   $('#exOut').textContent = `${rs.ex.toFixed(1)}×`;
 }
-const views = [elevation, road];
+const views = [elevation, road, road3d];
+// When the profile panel is narrow (iPad with the setup panel open), the climb banner moves below the view buttons.
+new ResizeObserver(([e]) => document.querySelector('.profileWrap').classList.toggle('narrow', e.contentRect.width < 560))
+  .observe(document.querySelector('.profileWrap'));
 const profile = {
   setRoute: (r) => views.forEach((v) => v.setRoute(r)),
   setPosition: (d, v, c) => views.forEach((x) => x.setPosition(d, v, c)),
@@ -178,17 +192,19 @@ const profile = {
 };
 
 function applyView() {
-  const view = ['full', 'follow', 'road'].includes(settings.view) ? settings.view : 'full';
+  const view = ['full', 'follow', 'road', '3d'].includes(settings.view) ? settings.view : 'full';
   document.querySelectorAll('.viewSwitch button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.view === view)));
-  $('#profile').hidden = view === 'road';
+  $('#profile').hidden = view === 'road' || view === '3d';
   $('#road').hidden = view !== 'road';
+  $('#road3d').hidden = view !== '3d';
+  road3d.setActive(view === '3d');
   $('#profileTip').hidden = true;
   elevation.mode = view === 'follow' ? 'ahead' : 'full';
   // dot or cyclist on the profile (the road view always shows the rider)
   const marker = settings.marker === 'dot' ? 'dot' : 'bike';
   elevation.marker = marker;
   document.querySelectorAll('.markerSwitch button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.marker === marker)));
-  document.querySelector('.markerSwitch').hidden = view === 'road';
+  document.querySelector('.markerSwitch').hidden = view === 'road' || view === '3d';
   profile.draw();
 }
 document.querySelectorAll('.markerSwitch button').forEach((b) => b.addEventListener('click', () => {
@@ -686,6 +702,7 @@ function applyUnits() {
   renderPicker();
   renderGhostInfo();
   if (state.route) road.buildGeometry(); // distance boards switch between km and mi
+  if (state.route && road3d.level) road3d.setRoute(state.route); // rebuild 3D signs in the new unit
   profile.draw();
   if (state.ride) renderDash(readInputs(), sampleAt(state.route, state.ride.dist));
 }
@@ -719,10 +736,12 @@ function bindSettings() {
   $('#setCam').value = rs.cam;
   $('#setLight').value = rs.light;
   $('#setWeather').checked = rs.weather;
+  $('#set3d').value = rs.d3;
   $('#setEx').addEventListener('input', (e) => saveRoad({ ex: +e.target.value }));
   $('#setCam').addEventListener('change', (e) => saveRoad({ cam: e.target.value }));
   $('#setLight').addEventListener('change', (e) => saveRoad({ light: e.target.value }));
   $('#setWeather').addEventListener('change', (e) => { saveRoad({ weather: e.target.checked }); refreshWeather(); });
+  $('#set3d').addEventListener('change', (e) => { if (e.target.value === 'auto') localStorage.removeItem('rr.3dAutoLevel'); saveRoad({ d3: e.target.value }); });
   applyRoadOptions();
 
   const proto = $('#setProto');

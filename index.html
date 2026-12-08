@@ -118,6 +118,10 @@
         </div>
         <label class="check"><input type="checkbox" id="setWeather"> Real weather at the route</label>
         <small class="hint">Sends the route's approximate location to open-meteo.com to fetch the current weather.</small>
+        <label>3D detail
+          <select id="set3d"><option value="auto">Automatic</option><option value="low">Low (older iPads)</option><option value="medium">Medium</option><option value="high">High</option></select>
+        </label>
+        <small class="hint" id="set3dHint">For the 3D view. Automatic picks a level for your device and lowers it if the picture stutters. Camera, light and weather above apply to 3D too; hill exaggeration doesn't (3D shows the real mountains).</small>
       </section>
     </aside>
 
@@ -153,6 +157,7 @@
         <div class="profileWrap">
           <canvas id="profile"></canvas>
           <canvas id="road" hidden></canvas>
+          <div id="road3d" hidden><canvas></canvas></div>
           <div id="profileTip" class="tip" hidden></div>
           <div id="climbBanner" class="climbBanner" hidden>
             <span id="cbIcon" class="cbIcon">⛰</span>
@@ -190,6 +195,7 @@
             <button type="button" role="radio" data-view="full" title="Whole route">Full route</button>
             <button type="button" role="radio" data-view="follow" title="Follow camera: the next stretch">Follow</button>
             <button type="button" role="radio" data-view="road" title="Road ahead, seen from behind you">Road</button>
+            <button type="button" role="radio" data-view="3d" title="Real 3D mountains around your route">3D</button>
           </div>
           </div>
         </div>
